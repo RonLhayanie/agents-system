@@ -40,6 +40,7 @@ ALLOWED_SCRIPTS = {
     "tests/test_web.py",
     "tests/test_stream.py",
     "tests/test_phone.py",
+    "tests/test_builder.py",
 }
 ARG_PATTERN = re.compile(r"^[A-Za-z0-9_.\-]+$")
 

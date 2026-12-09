@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 
 from engine.providers import IS_WINDOWS
 from engine.router import LOG_PATH
+from engine.providers import hidden_process_options
 
 CLAUDE_USAGE_URL = "https://claude.ai/settings/usage"
 WINDOWS = {"5h": timedelta(hours=5), "7d": timedelta(days=7)}
@@ -61,7 +62,7 @@ def antigravity_usage(timeout=60):
             errors="replace",
             timeout=timeout,
             stdin=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0,
+            **hidden_process_options(),
         )
     except subprocess.TimeoutExpired:
         return {"ok": False, "text": "agy usage did not answer in time."}

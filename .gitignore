@@ -1,9 +1,11 @@
 logs/
 config/server.yaml
+config/secrets.yaml
 __pycache__/
 *.pyc
 qa/runs/
 memory/
 runner/queue/
 runner/results/
+runner/heartbeat.txt
 .env*

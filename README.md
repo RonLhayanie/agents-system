@@ -33,7 +33,7 @@ Personal multi-agent system for Ron. Runs locally on Windows, uses Claude Pro an
 
 ## Tests
 tests\test_engine.py (engine), tests\test_orchestrator.py (orchestrator), tests\test_web.py (web access),
-tests\test_backend.py (app bridge), tests\test_window.py (real window), tests\test_phone.py (phone access, no model calls), run_evals.py strategist.
+tests\test_backend.py (app bridge), tests\test_window.py (real window), tests\test_phone.py (phone access, no model calls), tests\test_builder.py (builder limits and git flow, no model calls), run_evals.py strategist.
 
 ## Build steps
 1. Engine check                                      <- passed 2026-12-09

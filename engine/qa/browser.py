@@ -53,7 +53,7 @@ class Budget:
 
 
 class Session:
-    def __init__(self, playwright, base_url, device, shots_dir, budget):
+    def __init__(self, playwright, base_url, device, shots_dir, budget, extra_headers=None):
         self.base_url = base_url.rstrip("/") + "/"
         self.origin = urlparse(self.base_url).netloc
         self.device = device
@@ -69,6 +69,7 @@ class Session:
             "--use-fake-device-for-media-stream",
         ])
         self.context = self.browser.new_context(
+            extra_http_headers=extra_headers or None,
             locale="he-IL",
             permissions=["camera", "microphone"],
             **DEVICES[device],

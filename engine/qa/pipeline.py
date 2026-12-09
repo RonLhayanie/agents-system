@@ -141,13 +141,17 @@ def find_app(message, apps):
 
 
 class QARun:
-    def __init__(self, router, app_id, on_step=None, refresh_scenarios=False):
+    def __init__(self, router, app_id, on_step=None, refresh_scenarios=False, url=None, extra_headers=None):
+        """url: test this address instead of the configured one (e.g. a Vercel preview).
+        extra_headers: sent with every request (e.g. Vercel's protection bypass header for previews)."""
         self.router = router
         self.apps = list_apps()
         if app_id not in self.apps:
             raise KeyError(f"no QA config for '{app_id}' in {APPS_DIR}")
         self.app = self.apps[app_id]
         self.app_id = app_id
+        self.url = url or self.app["url"]
+        self.extra_headers = extra_headers
         self.on_step = on_step or (lambda stage, phase, note="", model="", seconds=0.0, ok=True: None)
         self.refresh = refresh_scenarios
         self.run_dir = RUNS_DIR / app_id / datetime.now().strftime("%Y-%m-%d_%H-%M")
@@ -205,7 +209,7 @@ class QARun:
     def _recon(self, playwright):
         recon = {"logged_in": False, "devices": {}}
         for device in DEVICES:
-            session = Session(playwright, self.app["url"], device, self.shots_dir, self.budget)
+            session = Session(playwright, self.url, device, self.shots_dir, self.budget, self.extra_headers)
             try:
                 load = session.open("/")
                 login = session.login(self.app.get("username", "test"), self.app.get("password", "test"))
@@ -271,7 +275,7 @@ class QARun:
         results = []
         for scenario in scenarios:
             for device in scenario.get("devices", ["mobile"]):
-                session = Session(playwright, self.app["url"], device, self.shots_dir, self.budget)
+                session = Session(playwright, self.url, device, self.shots_dir, self.budget, self.extra_headers)
                 record = {"name": scenario["name"], "device": device, "steps": [], "passed": True}
                 try:
                     login = session.login(self.app.get("username", "test"), self.app.get("password", "test"))

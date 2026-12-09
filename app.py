@@ -32,6 +32,9 @@ from engine.web_server import AppServer  # noqa: E402
 from server import LAUNCH_FILE, configured_port, port_in_use  # noqa: E402
 
 SERVER_WAIT_SECONDS = 5
+WINDOW_TITLE = "מערכת הסוכנים"
+ICON_PATH = ROOT / "ui" / "agents.ico"
+APP_ID = "RonLhayanie.AgentsSystem"
 
 
 class DesktopApi:
@@ -69,19 +72,64 @@ def launch_url():
     return server.launch_url
 
 
+def _windows_app_id():
+    """Own taskbar identity, so Windows groups the window under our icon and not under Python's."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    except Exception:
+        pass
+
+
+def _set_window_icon():
+    """Puts the agents logo on the window and its taskbar button (Windows only)."""
+    if os.name != "nt" or not ICON_PATH.exists():
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        user32.FindWindowW.restype = wintypes.HWND
+        user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user32.LoadImageW.restype = wintypes.HANDLE
+        user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int,
+                                      wintypes.UINT]
+        user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        hwnd = None
+        for _ in range(50):
+            hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+            if hwnd:
+                break
+            time.sleep(0.1)
+        if not hwnd:
+            return
+        image_icon, load_from_file, wm_seticon = 1, 0x10, 0x80
+        big = user32.LoadImageW(None, str(ICON_PATH), image_icon, 32, 32, load_from_file)
+        small = user32.LoadImageW(None, str(ICON_PATH), image_icon, 16, 16, load_from_file)
+        if big:
+            user32.SendMessageW(hwnd, wm_seticon, 1, big)
+        if small:
+            user32.SendMessageW(hwnd, wm_seticon, 0, small)
+    except Exception as exc:
+        print(f"window icon not set: {exc}")
+
+
 def main():
+    _windows_app_id()
     url = launch_url()
     webview.create_window(
-        "Agents",
+        WINDOW_TITLE,
         url=url,
         js_api=DesktopApi(),
         width=1320,
         height=860,
         min_size=(960, 620),
-        background_color="#0f1115",
+        background_color="#0e1325",
         text_select=True,
     )
-    webview.start()
+    webview.start(_set_window_icon)
 
 
 if __name__ == "__main__":

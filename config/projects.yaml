@@ -1,0 +1,55 @@
+# Projects the builder may work on. Only Ron edits this file (the builder cannot: see builder_policy.yaml).
+#
+# path:        the project's folder on this PC (a git working copy)
+# repo:        GitHub owner/name; pushes and pull requests go there
+# main:        the production branch; the builder never pushes to it
+# url:         the live site, shown in the app's project list (optional)
+# vercel:      true if Vercel deploys a preview for every pushed branch
+# qa_app:      the QA config in qa/apps/ to run against the preview (optional)
+# commands:    the only shell commands the builder may run, matched by prefix
+# protected:   extra paths (folders end with /) the builder may not change, on top of the policy's list
+
+projects:
+  coach-app:
+    name: "המאמן שלך"
+    aliases: ["מאמן", "coach", "ron-coach"]
+    path: 'C:\Projects\coach-app'
+    repo: RonLhayanie/Coach
+    url: https://ron-coach.vercel.app
+    main: main
+    vercel: true
+    qa_app: coach-app
+    commands:
+      - npm ci
+      - npm run build
+      - npm run lint
+      - npx tsc --noEmit
+      - git status
+      - git diff
+      - git log
+      - vercel logs
+      - vercel inspect
+    protected:
+      - vercel.json
+
+  agents-system:
+    name: "מערכת הסוכנים"
+    aliases: ["מערכת הסוכנים", "agents-system", "agents"]
+    path: 'C:\Projects\agents-system'
+    repo: RonLhayanie/agents-system
+    main: main
+    vercel: false
+    commands:
+      - python -m py_compile
+      - python -m compileall
+      - git status
+      - git diff
+      - git log
+    protected:
+      - engine/builder.py
+      - engine/guard.py
+      - engine/providers.py
+      - engine/web_server.py
+      - config/
+      - set_password.py
+      - overnight_runner.py

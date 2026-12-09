@@ -43,6 +43,20 @@ class EngineResult:
     duration: float
 
 
+def hidden_process_options():
+    """Popen options that keep every console window hidden on Windows, including grandchildren.
+
+    CREATE_NO_WINDOW alone is not enough: the child then has no console at all, so any console program it
+    starts in turn (claude's node starts shells, git, ripgrep) opens a new visible console that flashes on
+    screen. Giving the child its own console, hidden, means everything below it inherits that hidden one."""
+    if not IS_WINDOWS:
+        return {}
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = 0  # SW_HIDE
+    return {"creationflags": subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP, "startupinfo": info}
+
+
 def _find(name):
     path = shutil.which(name)
     if path is None:
@@ -66,9 +80,9 @@ def _kill_tree(proc):
         proc.kill()
 
 
-def _run(args, stdin_text, cwd):
+def _run(args, stdin_text, cwd, timeout=None):
+    timeout = timeout or TIMEOUT_SECONDS
     start = time.time()
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP if IS_WINDOWS else 0
     proc = subprocess.Popen(
         args,
         stdin=subprocess.PIPE if stdin_text is not None else subprocess.DEVNULL,
@@ -78,24 +92,23 @@ def _run(args, stdin_text, cwd):
         encoding="utf-8",
         errors="replace",
         cwd=cwd,
-        creationflags=flags,
+        **hidden_process_options(),
     )
     try:
-        stdout, stderr = proc.communicate(input=stdin_text, timeout=TIMEOUT_SECONDS)
+        stdout, stderr = proc.communicate(input=stdin_text, timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_tree(proc)
         try:
             proc.communicate(timeout=10)
         except subprocess.TimeoutExpired:
             pass
-        return None, "", f"timeout after {TIMEOUT_SECONDS}s", time.time() - start
+        return None, "", f"timeout after {timeout}s", time.time() - start
     return proc.returncode, stdout.strip(), stderr.strip(), time.time() - start
 
 
 def _run_streaming(args, stdin_text, cwd, on_line):
     """Like _run, but hands each stdout line to on_line as it arrives. Same timeout and tree-kill behavior."""
     start = time.time()
-    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP if IS_WINDOWS else 0
     proc = subprocess.Popen(
         args,
         stdin=subprocess.PIPE,
@@ -105,7 +118,7 @@ def _run_streaming(args, stdin_text, cwd, on_line):
         encoding="utf-8",
         errors="replace",
         cwd=cwd,
-        creationflags=flags,
+        **hidden_process_options(),
     )
     timed_out = threading.Event()
 
@@ -177,22 +190,30 @@ def _claude_stream(base_args, prompt, cwd, on_delta):
     return EngineResult(ok, state["result"] if ok else "", error, not ok and _looks_like_quota(error), duration)
 
 
-def run_claude(model_id, prompt, cwd, on_delta=None, tools=None, add_dirs=None):
-    """tools: override the allowed tool list (read-only tools only, e.g. "Read,Glob,Grep" for the QA agent).
-    add_dirs: extra folders the model may read (e.g. an app's source code)."""
+def run_claude(model_id, prompt, cwd, on_delta=None, tools=None, add_dirs=None,
+               disallowed=None, permission_mode=None, settings=None, timeout=None):
+    """tools: override the allowed tool list (e.g. "Read,Glob,Grep" for the QA agent).
+    add_dirs: extra folders the model may read (e.g. an app's source code).
+    disallowed, permission_mode, settings, timeout: used only by the builder (engine/builder.py), which runs
+    with edit rights inside one project, a guard hook in `settings`, and a longer timeout. on_delta is ignored
+    when timeout is set (the streaming path keeps the default timeout)."""
     try:
         base_args = [
             _find("claude"), "-p",
             "--model", model_id,
             "--allowedTools", tools or CLAUDE_ALLOWED_TOOLS,
-            "--disallowedTools", CLAUDE_DISALLOWED_TOOLS,
+            "--disallowedTools", disallowed if disallowed is not None else CLAUDE_DISALLOWED_TOOLS,
         ]
+        if permission_mode:
+            base_args += ["--permission-mode", permission_mode]
+        if settings:
+            base_args += ["--settings", str(settings)]
     except FileNotFoundError as exc:
         return EngineResult(False, "", str(exc), False, 0.0)
     for folder in add_dirs or []:
         base_args += ["--add-dir", str(folder)]
 
-    if on_delta is not None:
+    if on_delta is not None and timeout is None:
         try:
             streamed = _claude_stream(base_args, prompt, cwd, on_delta)
             if streamed is not None:
@@ -201,7 +222,7 @@ def run_claude(model_id, prompt, cwd, on_delta=None, tools=None, add_dirs=None):
             pass  # any streaming problem: fall back to the proven JSON mode below
 
     args = base_args + ["--output-format", "json"]
-    code, stdout, stderr, duration = _run(args, prompt, cwd)
+    code, stdout, stderr, duration = _run(args, prompt, cwd, timeout)
 
     text, is_error = stdout, False
     try:

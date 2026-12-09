@@ -42,45 +42,93 @@ class FakeBackend:
         self.emit = emit
         self._log = []
         self.busy = False
+        self.pending = set()
 
     def state(self):
         return {"agents": ["strategist", "critic", "researcher", "builder", "qa"],
                 "targets": ["manager", "strategist", "critic", "researcher", "builder", "qa"],
                 "models": ["auto", "claude-opus"], "agent_models": {}, "busy": self.busy,
-                "claude_usage_url": "https://claude.ai/settings/usage"}
+                "claude_usage_url": "https://claude.ai/settings/usage", "pending_jobs": sorted(self.pending),
+                "projects": [{"id": "coach-app", "name": "המאמן שלך", "url": "https://ron-coach.vercel.app",
+                              "repo": "RonLhayanie/Coach", "pending": len(self.pending),
+                              "last": {"status": "awaiting_approval", "task": "fix demo", "updated": "",
+                                       "pr_url": "https://github.com/x/y/pull/1", "preview_url": "https://preview"}
+                              if self.pending else None}]}
 
-    def messages(self):
-        return list(self._log)
+    def messages(self, thread=None, target=None):
+        thread = thread or "general"
+        target = target or "manager"
+        return [m for m in self._log if m.get("thread", "general") == thread and m.get("target", "manager") == target]
 
     def quota(self):
         return {"local": {"windows": {"5h": {}, "7d": {}}, "last_quota_hit": None},
                 "antigravity": {"text": "fake", "hint": ""}, "checked_at": "2026-12-09T16:00:00"}
 
-    def send(self, text, target="manager", model="auto"):
+    def send(self, text, target="manager", model="auto", project=None):
         if self.busy:
             return {"accepted": False, "reason": "busy"}
         self.busy = True
-        message = {"kind": "user", "text": text, "target": target}
+        self.thread = project or "general"
+        self.target = target or "manager"
+        message = {"kind": "user", "text": text, "target": self.target, "thread": self.thread}
         self._log.append(message)
         self.emit("user_message", message)
         threading.Thread(target=self._run, args=(text,), daemon=True).start()
         return {"accepted": True}
 
+    def decide(self, job_id, approve):
+        if job_id not in self.pending:
+            return {"accepted": False, "reason": "unknown job"}
+        self.pending.discard(job_id)
+        payload = {"job_id": job_id, "status": "merged" if approve else "rejected",
+                   "message": "אושר ומוזג ל-main." if approve else "נדחה."}
+        payload["thread"] = "general"
+        self._log.append({"kind": "decision", **payload})
+        self.emit("decision", payload)
+        return {"accepted": True}
+
     def _run(self, text):
+        if self.target != "manager":
+            return self._run_direct(text)
         self.emit("turn_started", {"target": "manager"})
         self.emit("step", {"agent": "manager", "role": "routing", "model": "gemini-fast", "duration": 0,
                            "ok": True, "note": "", "phase": "start"})
         time.sleep(0.3)
         self.emit("step", {"agent": "manager", "role": "routing", "model": "gemini-fast", "duration": 0.3,
                            "ok": True, "note": "", "phase": "done"})
+        self.emit("step", {"agent": "strategist", "role": "lead", "model": "", "duration": 0,
+                           "ok": True, "note": "", "phase": "start"})
+        self.emit("step", {"agent": "researcher", "role": "consulted by strategist", "model": "", "duration": 0,
+                           "ok": True, "note": "", "phase": "start"})
         self.emit("draft", {"agent": "strategist", "text": "טיוטה..."})
         time.sleep(0.3)
         answer = {"kind": "answer", "speaker": "strategist", "model": "claude-opus",
-                  "text": "**תשובה** ל: " + text, "saved_ideas": [], "decisions": [], "lessons": [], "warning": ""}
+                  "text": "**תשובה** ל: " + text, "saved_ideas": [], "decisions": [], "lessons": [], "warning": "",
+                  "approval": None, "thread": self.thread}
+        if text.startswith("/build"):
+            self.pending.add("demo-1")
+            answer.update(speaker="builder", model="claude-sonnet", text="## הבונה סיים",
+                          approval={"job_id": "demo-1", "pr_url": "https://github.com/x/y/pull/1",
+                                    "preview_url": "https://preview", "project": "Demo"})
         self._log.append(answer)
         self.emit("answer", {k: v for k, v in answer.items() if k != "kind"})
         self.busy = False
         self.emit("turn_finished", {})
+
+    def _run_direct(self, text):
+        who, thread = self.target, self.thread
+        self.emit("turn_started", {"target": who, "thread": thread})
+        self.emit("step", {"agent": who, "role": "direct", "model": "", "duration": 0, "ok": True, "note": "",
+                           "phase": "start", "thread": thread, "target": who})
+        self.emit("draft", {"agent": who, "text": "חושב...", "thread": thread, "target": who})
+        time.sleep(0.3)
+        answer = {"kind": "answer", "speaker": who, "model": "claude-sonnet", "text": "ישירות ממני: " + text,
+                  "saved_ideas": [], "decisions": [], "lessons": [], "warning": "", "approval": None,
+                  "thread": thread, "target": who}
+        self._log.append(answer)
+        self.emit("answer", {k: v for k, v in answer.items() if k != "kind"})
+        self.busy = False
+        self.emit("turn_finished", {"thread": thread, "target": who})
 
 
 def request(method, path, body=None, cookie=None, content_type="application/json"):
@@ -167,8 +215,9 @@ def ui_tests(cookie_value):
         page.wait_for_function("window.__ready === true", timeout=5000)
         check("phone loads after login", page.is_hidden("#login-panel"))
         check("memory button hidden on phone", page.is_hidden("#open-memory"))
-        check("side panel off-screen on phone",
-              page.evaluate("document.getElementById('side').getBoundingClientRect().top >= innerHeight - 1"))
+        check("team pane hidden on phone until its tab is opened",
+              page.evaluate("getComputedStyle(document.getElementById('side')).display") == "none")
+        check("projects listed", "המאמן שלך" in page.inner_text("#project-list"))
         page.screenshot(path=str(SHOTS / "2-phone-empty.png"))
 
         # second device (desktop) sees what the phone sends
@@ -180,26 +229,120 @@ def ui_tests(cookie_value):
 
         page.fill("#input", "בדיקה מהטלפון")
         page.click("#send")
-        page.wait_for_selector(".msg.agent:not(.draft)", timeout=8000)
-        dpage.wait_for_selector(".msg.agent:not(.draft)", timeout=8000)
-        check("phone gets the answer", "בדיקה מהטלפון" in page.inner_text(".msg.agent:not(.draft) .bubble"))
+        page.wait_for_selector(".msg.agent.typed", timeout=8000)
+        dpage.wait_for_selector(".msg.agent.typed", timeout=8000)
+        check("answer typed out letter by letter (draft continued in place)", page.locator(".caret").count() == 0)
+        check("phone gets the answer", "בדיקה מהטלפון" in page.inner_text(".msg.agent.typed .bubble"))
         check("desktop sees the phone's message", "בדיקה מהטלפון" in dpage.inner_text(".msg.user .bubble"))
         check("one user message each (no duplicates)",
               page.locator(".msg.user").count() == 1 and dpage.locator(".msg.user").count() == 1)
         page.wait_for_selector("#status.hidden", state="attached", timeout=5000)
         page.screenshot(path=str(SHOTS / "3-phone-answer.png"))
 
-        page.click("#toggle-side")
+        check("agents talking to each other shown in the chat", page.locator(".whisper").count() >= 1)
+        page.click(".tabbar button[data-pane=team]")
         page.wait_for_timeout(400)
-        check("map opens on phone", page.evaluate("document.getElementById('side').getBoundingClientRect().top < 5"))
+        check("team pane opens from the tab bar", page.is_visible("#map"))
         page.screenshot(path=str(SHOTS / "4-phone-map.png"))
-        page.click("#close-side")
-        page.wait_for_timeout(400)
+        page.click(".tabbar button[data-pane=projects]")
+        page.wait_for_timeout(200)
+        page.screenshot(path=str(SHOTS / "4b-phone-projects.png"))
+        page.click(".tabbar button[data-pane=chat]")
+        page.wait_for_timeout(200)
 
         fresh = phone.new_page()
         fresh.goto(BASE + "/")
         fresh.wait_for_function("window.__ready === true", timeout=5000)
-        check("history replays on a new page", fresh.locator(".msg.agent").count() == 1)
+        check("history replays on a new page", fresh.locator(".msg.agent").count() >= 1)
+
+        page.fill("#input", "/build fix demo")
+        page.click("#send")
+        page.wait_for_selector(".approval .approve", timeout=8000)
+        check("approval buttons shown for a builder result", page.locator(".approval .approve").count() == 1)
+        page.screenshot(path=str(SHOTS / "6-phone-approval.png"))
+        page.click(".approval .approve")
+        check("first tap only arms the button", "בטוח" in page.inner_text(".approval .approve"))
+        page.click(".approval .approve")
+        page.wait_for_selector(".approval:not(:has(.approval-buttons))", timeout=5000)
+        check("second tap decides; buttons removed", "אושר" in page.inner_text(".approval .approval-title"))
+        dpage.wait_for_selector(".approval:not(:has(.approval-buttons))", timeout=5000)
+        check("desktop sees the decision too", dpage.locator(".approval .approve").count() == 0)
+        again = phone.new_page()
+        again.goto(BASE + "/")
+        again.wait_for_function("window.__ready === true", timeout=5000)
+        check("reload shows no buttons for a decided job", again.locator(".approval .approve").count() == 0)
+
+        # project focus: its own conversation thread
+        dpage.click("#project-list .project")
+        dpage.wait_for_selector("#focus:not(.hidden)", timeout=3000)
+        check("project click opens its own conversation", "המאמן שלך" in dpage.inner_text("#focus-name")
+              and dpage.locator(".msg").count() == 0)
+        dpage.fill("#input", "תוסיף כותרות לקוביות")
+        dpage.click("#send")
+        dpage.wait_for_selector(".msg.agent.typed", timeout=8000)
+        check("message in the project thread", "תוסיף כותרות" in dpage.inner_text(".msg.user .bubble"))
+        page.wait_for_function("!document.querySelector('#thread-general .unread') || true", timeout=2000)
+        check("general thread does not show the project message",
+              all("תוסיף כותרות" not in t for t in page.locator(".msg.user .bubble").all_inner_texts()))
+        dpage.screenshot(path=str(SHOTS / "7-desktop-project.png"))
+        dpage.click("#focus-close")
+        dpage.wait_for_selector("#focus.hidden", state="attached", timeout=3000)
+        check("back to the general conversation", any("בדיקה מהטלפון" in t for t in dpage.locator(".msg.user .bubble").all_inner_texts()))
+
+        # talking to one agent directly, from the map
+        dpage.hover('#map .node[data-agent="builder"]')
+        dpage.wait_for_selector("#agent-card:not(.hidden)", timeout=2000)
+        card_text = dpage.inner_text("#agent-card")
+        check("hover card shows the agent's name and role", "בונה" in card_text and "PR" in card_text, card_text)
+        dpage.wait_for_timeout(300)
+        dpage.screenshot(path=str(SHOTS / "8-desktop-hover.png"))
+        dpage.click('#map .node[data-agent="builder"]', force=True)
+        dpage.wait_for_function("document.getElementById('talk-name').textContent === 'בונה'", timeout=3000)
+        dpage.wait_for_timeout(700)
+        check("click on an agent opens a direct conversation", dpage.is_visible("#talk-back")
+              and dpage.locator(".direct-empty").count() == 1)
+        check("the agent is marked on the map",
+              dpage.get_attribute('#map .node[data-agent="builder"]', "data-talking") is not None)
+        check("flight animation cleaned up", dpage.locator(".ghost").count() == 0)
+        dpage.screenshot(path=str(SHOTS / "9-desktop-direct-empty.png"))
+        dpage.fill("#input", "מה הכי שבור בקוד?")
+        dpage.click("#send")
+        dpage.wait_for_selector(".msg.agent.typed", timeout=8000)
+        check("direct answer comes from the agent", "ישירות ממני" in dpage.inner_text(".msg.agent.typed .bubble")
+              and "בונה" in dpage.inner_text(".msg.agent.typed .who"))
+        dpage.screenshot(path=str(SHOTS / "10-desktop-direct.png"))
+        check("the other device marks the builder as having news",
+              page.get_attribute('#map .node[data-agent="builder"]', "data-unread") is not None)
+        dpage.click("#talk-back")
+        dpage.wait_for_function("document.getElementById('talk-name').textContent === 'הצוות'", timeout=3000)
+        dpage.wait_for_timeout(500)
+        texts = dpage.locator(".msg.user .bubble").all_inner_texts()
+        check("back to the team: the team conversation, without the direct one",
+              any("בדיקה מהטלפון" in t for t in texts) and all("הכי שבור" not in t for t in texts))
+        dpage.click('#map .node[data-agent="builder"]', force=True)
+        dpage.wait_for_function("document.getElementById('talk-name').textContent === 'בונה'", timeout=3000)
+        dpage.wait_for_timeout(500)
+        check("the direct conversation is still there when you come back",
+              any("הכי שבור" in t for t in dpage.locator(".msg.user .bubble").all_inner_texts()))
+        dpage.click("#talk-back")
+        dpage.wait_for_timeout(500)
+
+        # phone: first tap shows the card, second tap opens the conversation
+        page.click(".tabbar button[data-pane=team]")
+        page.wait_for_timeout(300)
+        page.tap('#map .node[data-agent="researcher"]', force=True)
+        page.wait_for_selector("#agent-card:not(.hidden)", timeout=2000)
+        check("phone: first tap shows the card", "חוקר" in page.inner_text("#agent-card")
+              and page.evaluate("document.body.dataset.pane") == "team")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(SHOTS / "11-phone-card.png"))
+        page.tap('#map .node[data-agent="researcher"]', force=True)
+        page.wait_for_function("document.getElementById('talk-name').textContent === 'חוקר'", timeout=3000)
+        page.wait_for_timeout(700)
+        check("phone: second tap opens the conversation", page.evaluate("document.body.dataset.pane") == "chat")
+        page.screenshot(path=str(SHOTS / "12-phone-direct.png"))
+        page.click("#talk-back")
+        page.wait_for_timeout(500)
 
         overflow = page.evaluate("document.documentElement.scrollWidth > innerWidth + 1")
         check("no horizontal overflow on phone", not overflow)

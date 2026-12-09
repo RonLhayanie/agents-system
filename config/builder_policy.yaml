@@ -1,0 +1,47 @@
+# Hard limits for the builder. Enforced in code (engine/guard.py runs before every tool call the builder
+# makes, and engine/builder.py checks the final diff), not by instructions to the model.
+# Only Ron edits this file.
+
+branch_prefix: agents/
+
+# Paths no project may let the builder change (folders end with /).
+protected_everywhere:
+  - .env
+  - .env.local
+  - .env.production
+  - .git/
+  - .github/
+  - .vercel/
+  - .claude/
+  - node_modules/
+
+# File name patterns the builder may not touch anywhere.
+protected_patterns:
+  - "*.pem"
+  - "*.key"
+  - "*secret*"
+  - ".env*"
+
+# Characters that let one shell command run another. A command containing any of them is refused,
+# so an allowed prefix like "git status" cannot be extended into something else.
+forbidden_shell_chars: ["&", ";", "|", ">", "<", "`", "$(", "\n", "\r"]
+
+# Refused even if a project's command list would allow the prefix.
+forbidden_words:
+  - "--prod"
+  - "push"
+  - "reset"
+  - "checkout"
+  - "switch"
+  - "merge"
+  - "rebase"
+  - "rm "
+  - "del "
+  - "rmdir"
+  - "deploy"
+  - "promote"
+  - "supabase db"
+  - "psql"
+
+# Minutes the builder may work on one task before it is stopped.
+timeout_minutes: 30

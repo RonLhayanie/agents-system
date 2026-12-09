@@ -14,6 +14,7 @@ Endpoints:
     GET  /api/history
     GET  /api/quota
     POST /api/send            {"text": "...", "target": "...", "model": "..."}
+    POST /api/decide          {"job_id": "...", "approve": true|false}  (builder approval)
     GET  /api/events          Server-Sent Events stream of engine events
 """
 
@@ -284,7 +285,10 @@ class RequestHandler(BaseHTTPRequestHandler):
                 state["clients"] = self.app.hub.count()
                 return self._json(200, state)
             if path == "/api/history":
-                return self._json(200, {"messages": self.app.backend.messages()})
+                query = parse_qs(url.query)
+                thread = query.get("thread", [""])[0] or None
+                target = query.get("target", [""])[0] or None
+                return self._json(200, {"messages": self.app.backend.messages(thread, target)})
             if path == "/api/quota":
                 return self._json(200, self.app.backend.quota())
             if path == "/api/events":
@@ -305,9 +309,16 @@ class RequestHandler(BaseHTTPRequestHandler):
         if data is None:
             return self._json(400, {"error": "bad request"})
         if path == "/api/send":
+            project = data.get("project")
             result = self.app.backend.send(str(data.get("text", "")), str(data.get("target", "manager")),
-                                           str(data.get("model", "auto")))
+                                           str(data.get("model", "auto")),
+                                           str(project) if isinstance(project, str) and project else None)
             return self._json(200, result)
+        if path == "/api/decide":
+            job_id = str(data.get("job_id", ""))
+            if not job_id or not isinstance(data.get("approve"), bool):
+                return self._json(400, {"error": "bad request"})
+            return self._json(200, self.app.backend.decide(job_id, data["approve"]))
         return self._json(404, {"error": "not found"})
 
     # ---------- handlers ----------
