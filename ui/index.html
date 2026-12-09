@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="סוכנים">
+  <title>Agents</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">מערכת הסוכנים</div>
+    <button id="toggle-side" class="ghost small phone-only" type="button">מפה</button>
+    <button id="toggle-more" class="ghost small phone-only" type="button" aria-label="עוד הגדרות" aria-expanded="false">⋯</button>
+    <label class="control">
+      <span>מדבר עם</span>
+      <select id="target"></select>
+    </label>
+    <label class="control model-control">
+      <span>מודל</span>
+      <select id="model"></select>
+    </label>
+    <div class="zoom" role="group" aria-label="גודל טקסט">
+      <button id="zoom-out" class="ghost small" type="button" title="הקטן טקסט (Ctrl -)">A-</button>
+      <button id="zoom-in" class="ghost small" type="button" title="הגדל טקסט (Ctrl +)">A+</button>
+    </div>
+    <button id="open-quota" class="ghost" type="button">מכסה</button>
+    <button id="open-memory" class="ghost desktop-only" type="button">פתח זיכרון</button>
+  </header>
+
+  <main class="layout">
+    <section class="chat">
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="empty" id="empty">
+          <h1>על מה עובדים היום?</h1>
+          <p>רעיון לעסק, תמחור, מחקר או תוכנית בנייה. המנהל ינתב לסוכן הנכון.</p>
+          <p class="hint">Enter שולח, Shift+Enter שורה חדשה, <code>/lesson</code> שומר לקח לסוכן.</p>
+        </div>
+      </div>
+      <div id="offline" class="offline hidden">אין חיבור למחשב. מנסה להתחבר מחדש...</div>
+      <div id="status" class="status hidden">
+        <span class="spinner"></span>
+        <span id="status-text">עובד</span>
+        <span id="status-timer" class="timer">0s</span>
+      </div>
+      <form id="composer" class="composer">
+        <textarea id="input" rows="2" placeholder="כתוב הודעה..." dir="auto" autofocus></textarea>
+        <button id="send" type="submit">שלח</button>
+      </form>
+    </section>
+
+    <aside id="side" class="side">
+      <div class="side-head">
+        <h2>מפת הסוכנים</h2>
+        <button id="close-side" class="ghost small phone-only" type="button">סגור</button>
+      </div>
+      <svg id="map" viewBox="0 0 360 320" role="img" aria-label="Agent map"></svg>
+      <h2>צעדים</h2>
+      <ol id="steps" class="steps"></ol>
+    </aside>
+  </main>
+
+  <div id="quota-panel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="מכסה">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>מכסה</h2>
+        <button id="quota-refresh" class="ghost small" type="button">רענן</button>
+        <button id="quota-close" class="ghost small" type="button">סגור</button>
+      </div>
+      <div id="quota-alert" class="quota-alert hidden"></div>
+      <section>
+        <h3>Claude Pro</h3>
+        <p class="muted">אין דרך רשמית לקרוא את האחוזים של המנוי מתוך תוכנה. כאן רואים כמה המערכת עצמה השתמשה, והכפתור פותח את העמוד הרשמי עם האחוזים.</p>
+        <button id="claude-usage" type="button">פתח את עמוד השימוש של Claude</button>
+        <div id="quota-local"></div>
+      </section>
+      <section>
+        <h3>Google AI Pro (Antigravity)</h3>
+        <pre id="quota-agy" dir="ltr">טוען...</pre>
+      </section>
+      <p id="quota-time" class="muted small-text"></p>
+    </div>
+  </div>
+
+  <div id="login-panel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="כניסה">
+    <form id="login-form" class="panel login">
+      <h2>כניסה למערכת הסוכנים</h2>
+      <input id="password" type="password" autocomplete="current-password" placeholder="סיסמה" dir="ltr" required>
+      <button type="submit">היכנס</button>
+      <p id="login-error" class="login-error" role="alert"></p>
+    </form>
+  </div>
+
+  <script src="markdown.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

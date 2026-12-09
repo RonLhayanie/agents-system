@@ -1,0 +1,90 @@
+# Task type -> model routing.
+# The manager classifies each request into one task type, then uses this table.
+# Ron can always override with an explicit model in the message (e.g. "@opus").
+
+task_types:
+  quick_lookup:
+    description: "Short factual question or simple web search"
+    model: gemini-fast
+    fallback: claude-haiku
+  research:
+    description: "Market, competitor, or topic research across many sources"
+    model: gemini-pro
+    fallback: claude-sonnet
+  deep_research:
+    description: "Long, multi-step research where depth matters more than speed (slow, use sparingly)"
+    model: gemini-deep
+    fallback: claude-opus-via-agy
+  summarize:
+    description: "Summarize a document, thread, or large material"
+    model: gemini-pro
+    fallback: claude-sonnet
+  brainstorm:
+    description: "Generate options, names, angles"
+    model: gemini-fast
+    fallback: claude-sonnet
+  strategy:
+    description: "Business decision, idea evaluation, pricing, prioritization"
+    model: claude-opus
+    fallback: claude-opus-via-agy
+  pricing:
+    description: "Price a gig, product, or service. Always: researcher finds market comparables, then strategist positions the price"
+    model: claude-opus
+    fallback: claude-opus-via-agy
+  critique:
+    description: "Stress-test an idea, plan, or piece of code"
+    model: claude-opus
+    fallback: claude-opus-via-agy
+  plan_build:
+    description: "Architecture and step-by-step plan before any code"
+    model: claude-opus
+    fallback: claude-opus-via-agy
+  write_code:
+    description: "Implement code from an agreed plan"
+    model: claude-sonnet
+    fallback: claude-sonnet-via-agy
+  write_text:
+    description: "Emails, proposals, documents"
+    model: claude-sonnet
+    fallback: claude-sonnet-via-agy
+  qa_scenarios:
+    description: "QA agent writes test scenarios from the app's code (read-only)"
+    model: claude-sonnet
+    fallback: claude-sonnet-via-agy
+  qa_review:
+    description: "QA agent reviews screenshots and results, writes the report"
+    model: claude-opus
+    fallback: claude-opus-via-agy
+  classify:
+    description: "Internal routing and formatting steps"
+    model: gemini-fast
+    fallback: claude-haiku
+
+agents:                               # each agent's default task type
+  manager: classify
+  strategist: strategy
+  critic: critique
+  researcher: research
+  builder: plan_build
+  qa: qa_review
+
+models:
+  claude-opus:   { provider: claude, id: claude-opus-5-5 }
+  claude-sonnet: { provider: claude, id: claude-sonnet-5-5 }
+  claude-haiku:  { provider: claude, id: claude-haiku-5-5 }
+  gemini-deep:   { provider: agy, id: gemini-4-carbon-high }
+  gemini-pro:    { provider: agy, id: gemini-4-neon-high }
+  gemini-fast:   { provider: agy, id: gemini-4-hydrogen-medium }
+  # Same Claude models served through Antigravity, billed to the Google AI Pro quota.
+  # Used as fallback when the Claude Pro quota is exhausted.
+  claude-opus-via-agy:   { provider: agy, id: claude-opus-5-5-high }
+  claude-sonnet-via-agy: { provider: agy, id: claude-sonnet-5-5-medium }
+
+limits:
+  max_consult_rounds_per_task: 3      # agent-to-agent exchanges before answering Ron
+  max_agents_per_task: 3
+
+language:
+  user_facing: hebrew                 # final answers to Ron
+  internal: english                   # agent-to-agent messages, memory, logs
+  technical: english                  # code, commands, file names, identifiers, terms

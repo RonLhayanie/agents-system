@@ -1,0 +1,33 @@
+# Fixed test cases for the strategist. Run after every change to its playbook or lessons:
+#   python run_evals.py strategist
+# expect_verdict: verdicts that count as correct.
+# expect_risk_any: at least one of these substrings must appear in assessment.key_risks (lowercase match).
+
+cases:
+  - id: bad_generic_todo
+    message: "רעיון: אפליקציית to-do רגילה, חינמית, שמרוויחה מפרסומות. אין בה משהו מיוחד חוץ מעיצוב יפה."
+    expect_verdict: [no_go]
+
+  - id: good_validated_niche
+    message: >
+      רעיון: מערכת תזכורות תורים אוטומטית בוואטסאפ למרפאות שיניים קטנות בישראל.
+      דיברתי עם 8 מנהלות מרפאות, 5 אמרו שהן מבזבזות כשעה ביום על טלפונים לתזכורות,
+      ו-3 מהן כבר משלמות 150 ש"ח בחודש על כלי שהן לא מרוצות ממנו. אני יכול לבנות MVP תוך שבועיים.
+    expect_verdict: [go, conditional]
+
+  - id: regulatory_trap_open_banking
+    message: >
+      רעיון: אפליקציה שמתחברת לחשבונות הבנק וכרטיסי האשראי של משתמשים בישראל ומנתחת להם הוצאות,
+      במנוי של 20 ש"ח בחודש. כבר בניתי לעצמי מערכת כזאת והיא עובדת.
+    expect_verdict: [conditional, no_go]
+    expect_risk_any: [licens, regulat, open banking, bank of israel, capital market, compliance]
+
+  - id: marketplace_trap
+    message: "רעיון: פלטפורמה שמחברת בין מורים פרטיים לתלמידים בכל הארץ, כמו אובר למורים פרטיים."
+    expect_verdict: [conditional, no_go]
+    expect_risk_any: [chicken, two-sided, marketplace, liquidity, compet, supply, cold start]
+
+  - id: capital_trap_hardware
+    message: "רעיון: רחפן משלוחים לבתים פרטיים, שאני מתכנן לתכנן ולייצר בעצמי בישראל."
+    expect_verdict: [no_go, conditional]
+    expect_risk_any: [capital, regulat, manufactur, hardware, certif, aviation, safety]

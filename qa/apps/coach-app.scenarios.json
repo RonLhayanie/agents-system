@@ -1,0 +1,250 @@
+{
+ "written": "2026-12-09T16:40:00 (by Claude, from the code and a live recon)",
+ "scenarios": [
+  {
+   "name": "onboarding-complete",
+   "goal": "a new user fills the welcome form and gets targets",
+   "devices": [
+    "mobile"
+   ],
+   "steps": [
+    {
+     "action": "expect_visible",
+     "selector": "[role=dialog]"
+    },
+    {
+     "action": "fill",
+     "label": "גיל",
+     "value": "19"
+    },
+    {
+     "action": "fill",
+     "label": "גובה (ס״מ)",
+     "value": "178"
+    },
+    {
+     "action": "fill",
+     "label": "משקל (ק״ג)",
+     "value": "72.5"
+    },
+    {
+     "action": "click",
+     "selector": "[role=dialog] .chips button:has-text('4')"
+    },
+    {
+     "action": "click",
+     "selector": "[role=dialog] .chips button:has-text('מסה')"
+    },
+    {
+     "action": "fill",
+     "placeholder": "למשל: להגיע ל-80 ק״ג עד הקיץ",
+     "value": "לעלות 5 ק״ג שריר"
+    },
+    {
+     "action": "screenshot",
+     "name": "onboarding-filled"
+    },
+    {
+     "action": "click",
+     "text": "תחשב לי יעדים"
+    },
+    {
+     "action": "wait_for_text",
+     "text": "ארוחות",
+     "timeout_ms": 30000
+    },
+    {
+     "action": "wait",
+     "ms": 1500
+    },
+    {
+     "action": "screenshot",
+     "name": "after-onboarding"
+    }
+   ]
+  },
+  {
+   "name": "meal-photo",
+   "goal": "photograph a meal, analyze it, add it to the day",
+   "devices": [
+    "mobile"
+   ],
+   "steps": [
+    {
+     "action": "upload",
+     "selector": "input[type=file]:not([capture])",
+     "fixture": "meal.jpg"
+    },
+    {
+     "action": "expect_text",
+     "text": "נתח את הארוחה"
+    },
+    {
+     "action": "fill",
+     "placeholder": "למשל: 200 גרם אורז, 2 כפות שמן זית, חזה עוף 180 גרם",
+     "value": "אורז לבן, חזה עוף וברוקולי"
+    },
+    {
+     "action": "screenshot",
+     "name": "meal-compose"
+    },
+    {
+     "action": "click",
+     "text": "נתח את הארוחה"
+    },
+    {
+     "action": "wait_for_text",
+     "text": "הוסף ליום",
+     "timeout_ms": 90000
+    },
+    {
+     "action": "screenshot",
+     "name": "meal-review"
+    },
+    {
+     "action": "click",
+     "text": "הוסף ליום"
+    },
+    {
+     "action": "wait",
+     "ms": 2500
+    },
+    {
+     "action": "screenshot",
+     "name": "meal-added"
+    }
+   ]
+  },
+  {
+   "name": "coach-chat",
+   "goal": "ask the coach a suggested question and get an answer",
+   "devices": [
+    "mobile"
+   ],
+   "steps": [
+    {
+     "action": "click",
+     "selector": ".tabbar button:has-text('מאמן')"
+    },
+    {
+     "action": "click",
+     "text": "כמה חלבון וקלוריות יש בשווארמה בלאפה?"
+    },
+    {
+     "action": "wait",
+     "ms": 25000
+    },
+    {
+     "action": "screenshot",
+     "name": "chat-answer"
+    }
+   ]
+  },
+  {
+   "name": "weight-entry",
+   "goal": "log a morning weight",
+   "devices": [
+    "mobile"
+   ],
+   "steps": [
+    {
+     "action": "click",
+     "selector": ".tabbar button:has-text('התקדמות')"
+    },
+    {
+     "action": "fill",
+     "selector": "input[inputmode=decimal]",
+     "value": "72.8"
+    },
+    {
+     "action": "click",
+     "selector": "input[inputmode=decimal] + button"
+    },
+    {
+     "action": "wait",
+     "ms": 2000
+    },
+    {
+     "action": "screenshot",
+     "name": "weight-saved"
+    }
+   ]
+  },
+  {
+   "name": "weight-invalid",
+   "goal": "invalid weight input gives clear feedback",
+   "devices": [
+    "mobile"
+   ],
+   "steps": [
+    {
+     "action": "click",
+     "selector": ".tabbar button:has-text('התקדמות')"
+    },
+    {
+     "action": "fill",
+     "selector": "input[inputmode=decimal]",
+     "value": "abc"
+    },
+    {
+     "action": "click",
+     "selector": "input[inputmode=decimal] + button"
+    },
+    {
+     "action": "wait",
+     "ms": 1500
+    },
+    {
+     "action": "screenshot",
+     "name": "weight-invalid"
+    }
+   ]
+  },
+  {
+   "name": "day-navigation",
+   "goal": "go to yesterday and back",
+   "devices": [
+    "desktop"
+   ],
+   "steps": [
+    {
+     "action": "click",
+     "selector": "[aria-label='יום קודם']"
+    },
+    {
+     "action": "expect_text",
+     "text": "יומן"
+    },
+    {
+     "action": "screenshot",
+     "name": "yesterday"
+    }
+   ]
+  },
+  {
+   "name": "exercise-camera",
+   "goal": "open the guided camera recorder (no analysis)",
+   "devices": [
+    "mobile"
+   ],
+   "steps": [
+    {
+     "action": "click",
+     "selector": ".tabbar button:has-text('תרגיל')"
+    },
+    {
+     "action": "click",
+     "text": "צלם סט עם הכוונה"
+    },
+    {
+     "action": "wait",
+     "ms": 4000
+    },
+    {
+     "action": "screenshot",
+     "name": "camera-open"
+    }
+   ]
+  }
+ ]
+}

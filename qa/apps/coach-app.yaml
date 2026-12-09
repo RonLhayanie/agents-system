@@ -1,0 +1,13 @@
+# QA config for one app. Copy this file to add another app (one file per app).
+name: המאמן שלך (Ron Coach)
+aliases: [coach, coach-app, ron-coach, מאמן, המאמן, אפליקציית המאמן]
+url: https://ron-coach.vercel.app
+code_path: C:\Projects\coach-app
+username: test
+password: test
+description: >
+  Phone-first Hebrew (RTL) web app installed to the home screen, aimed at an App Store release.
+  An AI fitness coach: photograph a meal to get approximate calories and protein, chat with the coach about
+  training and nutrition, track progress (weight entries, daily totals), saved meals, exercise video analysis
+  with guided camera recording, onboarding for new users, settings, multi-user with an admin.
+  Next.js 16, React 19, Supabase, Gemini for the AI features.
