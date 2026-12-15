@@ -22,6 +22,7 @@ from pathlib import Path
 import yaml
 
 from engine.memory import MEMORY_DIR
+from engine.settings import with_language
 from engine.qa.browser import DEVICES, Budget, Session, open_playwright
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -298,7 +299,7 @@ class QARun:
         return results
 
     def _review(self, recon, results):
-        prompt = REVIEW_PROMPT.format(
+        prompt = with_language(REVIEW_PROMPT.format(
             name=self.app.get("name", self.app_id),
             description=self.app.get("description", ""),
             code_path=self.app.get("code_path", "(not available)"),
@@ -307,7 +308,7 @@ class QARun:
             results=json.dumps(_compact_results(results), ensure_ascii=False, indent=1)[:15000],
             errors=json.dumps({"console": self.errors["console"][:40], "requests": self.errors["requests"][:40]},
                               ensure_ascii=False, indent=1)[:8000],
-        )
+        ))
         result = self.router.run_chain(
             ["claude-opus"], prompt, task_type="qa_review",
             cwd=self.run_dir, tools=READ_ONLY_TOOLS, add_dirs=self._code_dirs(),

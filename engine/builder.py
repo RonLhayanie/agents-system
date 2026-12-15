@@ -27,6 +27,7 @@ from pathlib import Path
 import yaml
 
 from engine import guard
+from engine.settings import tr, with_language
 from engine.providers import hidden_process_options, run_claude
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -174,17 +175,18 @@ class BuildJob:
     def run(self):
         self.dir.mkdir(parents=True, exist_ok=True)
         try:
-            self._stage("prepare", "הכנת בראנץ'", self._prepare)
-            summary = self._stage("build", "הבונה עובד", self._build)
-            files = self._stage("check", "בדיקת השינויים", self._check)
-            self._stage("push", "commit ו-push לבראנץ'", lambda: self._push(summary))
-            pr_url = self._stage("pr", "פתיחת pull request", lambda: self._open_pr(summary))
+            self._stage("prepare", tr("הכנת בראנץ'", "preparing a branch"), self._prepare)
+            summary = self._stage("build", tr("הבונה עובד", "the builder is working"), self._build)
+            files = self._stage("check", tr("בדיקת השינויים", "checking the changes"), self._check)
+            self._stage("push", tr("commit ו-push לבראנץ'", "commit and push to the branch"), lambda: self._push(summary))
+            pr_url = self._stage("pr", tr("פתיחת pull request", "opening a pull request"), lambda: self._open_pr(summary))
             preview = ""
             qa_report = ""
             if self.project.get("vercel"):
-                preview = self._stage("preview", "מחכה ל-preview ב-Vercel", self._wait_for_preview)
+                preview = self._stage("preview", tr("מחכה ל-preview ב-Vercel", "waiting for the Vercel preview"),
+                                      self._wait_for_preview)
             if preview and self.project.get("qa_app"):
-                qa_report = self._stage("qa", "בודק QA על ה-preview", lambda: self._qa(preview))
+                qa_report = self._stage("qa", tr("בודק QA על ה-preview", "QA on the preview"), lambda: self._qa(preview))
             self._save(status="awaiting_approval", summary=summary, files=files, pr_url=pr_url,
                        preview_url=preview, qa_report=qa_report)
             return BuildResult(True, self.job_id, "awaiting_approval", summary, self.branch, pr_url, preview,
@@ -212,7 +214,8 @@ class BuildJob:
         if not (self.root / ".git").exists():
             raise BuildError(f"{self.root} is not a git repository")
         if _must(["git", "status", "--porcelain"], self.root, "git status"):
-            raise BuildError("יש בפרויקט שינויים שלא נשמרו. תעשה commit או תבטל אותם, ואז נריץ שוב.")
+            raise BuildError(tr("יש בפרויקט שינויים שלא נשמרו. תעשה commit או תבטל אותם, ואז נריץ שוב.",
+                                "The project has uncommitted changes. Commit or discard them, then run again."))
         _must(["git", "fetch", "origin"], self.root, "git fetch")
         _must(["git", "checkout", "-B", self.branch, f"origin/{self.main}"], self.root, "creating the branch")
         self._save(status="building")
@@ -227,10 +230,10 @@ class BuildJob:
         }, indent=2), encoding="utf-8")
 
         rules = guard.rules_from(self.project, self.policy)
-        prompt = BUILD_PROMPT.format(
+        prompt = with_language(BUILD_PROMPT.format(
             name=self.project.get("name", self.project_id), branch=self.branch, task=self.task,
             commands=", ".join(rules["commands"]) or "(none)", protected=", ".join(rules["protected"]),
-        )
+        ))
         spec = self.router.models.get(self.model_key, {})
         if spec.get("provider") != "claude":
             raise BuildError(f"the builder needs a Claude model, got '{self.model_key}'")
@@ -244,22 +247,25 @@ class BuildJob:
         )
         (self.dir / "builder_answer.md").write_text(result.text or result.error, encoding="utf-8")
         if not result.ok:
-            raise BuildError(f"הבונה לא סיים: {result.error[:400]}")
+            raise BuildError(tr("הבונה לא סיים: ", "The builder did not finish: ") + result.error[:400])
         return result.text
 
     def _check(self):
         """Code-side second check: the guard stops bad tool calls; this stops a bad end state."""
         head = _must(["git", "rev-parse", "--abbrev-ref", "HEAD"], self.root, "git rev-parse")
         if head != self.branch:
-            raise BuildError(f"הבונה עבר לבראנץ' אחר ({head}). השינויים לא נשמרו.")
+            raise BuildError(tr(f"הבונה עבר לבראנץ' אחר ({head}). השינויים לא נשמרו.",
+                                f"The builder switched to another branch ({head}). The changes were not kept."))
         status = _must(["git", "status", "--porcelain", "--untracked-files=all"], self.root, "git status")
         files = [line[3:].strip().strip('"').split(" -> ")[-1] for line in status.splitlines() if line.strip()]
         if not files:
-            raise BuildError("הבונה לא שינה אף קובץ. התשובה שלו נשמרה ב-" + str(self.dir / "builder_answer.md"))
+            raise BuildError(tr("הבונה לא שינה אף קובץ. התשובה שלו נשמרה ב-", "The builder changed no files. Its answer is in ")
+                             + str(self.dir / "builder_answer.md"))
         rules = guard.rules_from(self.project, self.policy)
         blocked = [f for f in files if guard.is_protected(f.replace("\\", "/"), rules)]
         if blocked:
-            raise BuildError("הבונה שינה קבצים מוגנים, והשינויים בוטלו: " + ", ".join(blocked))
+            raise BuildError(tr("הבונה שינה קבצים מוגנים, והשינויים בוטלו: ", "The builder changed protected files, so the changes were undone: ")
+                             + ", ".join(blocked))
         return files
 
     def _push(self, summary):
@@ -298,7 +304,8 @@ class BuildJob:
                                 self._save(preview_url=url)
                                 return url
                         if st.get("state") in ("failure", "error"):
-                            raise BuildError("ה-preview ב-Vercel נכשל. הלוג: " + (st.get("target_url") or ""))
+                            raise BuildError(tr("ה-preview ב-Vercel נכשל. הלוג: ", "The Vercel preview failed. Log: ")
+                                             + (st.get("target_url") or ""))
             time.sleep(PREVIEW_POLL_SECONDS)
         return ""
 
@@ -306,7 +313,7 @@ class BuildJob:
         try:
             from engine.qa.pipeline import QARun
         except ImportError:
-            return "בודק ה-QA לא רץ: Playwright לא מותקן."
+            return tr("בודק ה-QA לא רץ: Playwright לא מותקן.", "QA did not run: Playwright is not installed.")
         headers = None
         bypass = _secret("vercel_bypass", self.project_id)
         if bypass:
@@ -410,16 +417,18 @@ def reject(job_id, projects=None):
 
 
 def report_text(result, project_name):
-    """Hebrew message for the chat."""
+    """The message for the chat, in the interface language."""
     if not result.ok:
-        return f"## הבונה נעצר\n\n{result.summary}"
-    parts = [f"## הבונה סיים: {project_name}", "", result.summary, "",
-             f"**בראנץ':** `{result.branch}`", f"**Pull request:** {result.pr_url}"]
+        return tr("## הבונה נעצר", "## The builder stopped") + f"\n\n{result.summary}"
+    parts = [tr("## הבונה סיים: ", "## The builder finished: ") + project_name, "", result.summary, "",
+             tr("**בראנץ':** ", "**Branch:** ") + f"`{result.branch}`", f"**Pull request:** {result.pr_url}"]
     if result.preview_url:
         parts.append(f"**Preview:** {result.preview_url}")
     elif result.pr_url:
-        parts.append("**Preview:** לא נמצא תוך 10 דקות. אפשר לבדוק ב-pull request.")
+        parts.append(tr("**Preview:** לא נמצא תוך 10 דקות. אפשר לבדוק ב-pull request.",
+                        "**Preview:** not found within 10 minutes. Check the pull request."))
     if result.qa_report:
-        parts += ["", "---", "", "### דוח QA על ה-preview", "", result.qa_report]
-    parts += ["", "שום דבר לא עלה לפרודקשן. כדי למזג, לחץ על אישור למטה."]
+        parts += ["", "---", "", tr("### דוח QA על ה-preview", "### QA report on the preview"), "", result.qa_report]
+    parts += ["", tr("שום דבר לא עלה לפרודקשן. כדי למזג, לחץ על אישור למטה.",
+                     "Nothing went to production. To merge, press approve below.")]
     return "\n".join(parts)

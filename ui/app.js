@@ -7,6 +7,7 @@
   const LABELS = {
     manager: "מנהל",
     assistant: "מנהל",
+    secretary: "עוזר אישי",
     strategist: "יועץ עסקי",
     critic: "מבקר",
     researcher: "חוקר",
@@ -16,6 +17,7 @@
   const COLORS = {
     manager: "#a78bfa",
     assistant: "#a78bfa",
+    secretary: "#38bdf8",
     strategist: "#5b9dff",
     critic: "#f26d6d",
     researcher: "#3ecf8e",
@@ -24,6 +26,7 @@
   };
   const ICONS = {
     manager: "M12 3v3M12 18v3M3 12h3M18 12h3M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+    secretary: "M4 6h16v12H4zM4 7l8 6 8-6",
     strategist: "M4 18l5-6 4 3 7-8M15 7h5v5",
     critic: "M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14ZM16 16l4 4",
     researcher: "M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18ZM3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18",
@@ -34,6 +37,7 @@
 
   const ABOUT = {
     manager: "מקבל כל הודעה ומעביר לסוכן הנכון",
+    secretary: "מיילים, יומן וקבצים. מכין פעולות לאישור שלך",
     strategist: "תמחור, אסטרטגיה והחלטות עסקיות",
     critic: "בודק טיוטות ומוצא חורים לפני שהן מגיעות אליך",
     researcher: "מחפש ברשת ומביא מידע עדכני עם מקורות",
@@ -41,6 +45,7 @@
     qa: "מריץ בדיקות על האפליקציה ומחזיר דוח באגים",
   };
   const STARTERS = {
+    secretary: ["מה יש לי ביומן השבוע?", "יש מיילים שמחכים לתשובה ממני?"],
     strategist: ["כמה לגבות על אתר תדמית לעסק קטן?", "מה הכי כדאי לי לעשות השבוע?"],
     critic: ["תתקוף את הרעיון העסקי שלי", "מה החור הכי גדול בתוכנית?"],
     researcher: ["מי המתחרים של מערכת סוכנים לעסקים בישראל?", "כמה עולה בוט AI לעסק קטן בישראל?"],
@@ -102,11 +107,12 @@
   let currentLead = null;
   const liveSteps = {};
 
-  const label = (name) => LABELS[name] || name;
+  const t = I18n.t;
+  const label = (name) => (LABELS[name] ? t(LABELS[name]) : name);
   const color = (name) => COLORS[name] || "#8f99b7";
   const roleLabel = (role) => {
-    if (role && role.startsWith("consulted by ")) return "עונה ל" + label(role.slice(13));
-    return ROLES[role] || role;
+    if (role && role.startsWith("consulted by ")) return t("עונה ל{name}", { name: label(role.slice(13)) });
+    return ROLES[role] ? t(ROLES[role]) : role;
   };
   const desktop = () => (window.pywebview && window.pywebview.api) || null;
   const isPhone = () => window.matchMedia("(max-width: 760px)").matches;
@@ -177,7 +183,7 @@
     let seed = 7;
     const rand = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
     for (let i = 0; i < 46; i++) {
-      svg("circle", { class: "star", cx: (rand() * 380).toFixed(1), cy: (rand() * 330).toFixed(1),
+      svg("circle", { class: "star", cx: (rand() * 380).toFixed(1), cy: (rand() * 350).toFixed(1),
         r: (0.4 + rand() * 0.9).toFixed(2), opacity: (0.15 + rand() * 0.35).toFixed(2) }, stars);
     }
 
@@ -197,7 +203,7 @@
       const p = positions[name];
       const big = name === "manager";
       const g = svg("g", { class: "node", "data-agent": name, tabindex: "0", role: "button",
-                           "aria-label": (big ? "המנהל, חזרה לשיחה עם הצוות" : "דבר עם " + label(name)) }, map);
+                           "aria-label": (big ? t("המנהל, חזרה לשיחה עם הצוות") : t("דבר עם {name}", { name: label(name) })) }, map);
       g.style.setProperty("--agent-color", color(name));
       const rr = big ? 27 : 23;
       svg("circle", { class: "halo", cx: p.x, cy: p.y, r: rr + 9 }, g);
@@ -245,18 +251,18 @@
     head.className = "card-head";
     head.appendChild(avatar(name, "small"));
     const title = document.createElement("b");
-    title.textContent = name === "manager" ? "המנהל" : label(name);
+    title.textContent = name === "manager" ? t("המנהל") : label(name);
     head.appendChild(title);
     const about = document.createElement("p");
-    about.textContent = ABOUT[name] || "";
+    about.textContent = ABOUT[name] ? t(ABOUT[name]) : "";
     const state = document.createElement("div");
     state.className = "card-state" + (working ? " working" : "");
-    state.textContent = working ? "עובד עכשיו" : (agentUnread.has(name) ? "יש תשובה חדשה" : "פנוי");
+    state.textContent = working ? t("עובד עכשיו") : (agentUnread.has(name) ? t("יש תשובה חדשה") : t("פנוי"));
     const hint = document.createElement("div");
     hint.className = "card-hint";
-    if (talking) hint.textContent = "אתה מדבר איתו עכשיו";
-    else if (name === "manager") hint.textContent = touch ? "לחץ שוב כדי לחזור לצוות" : "לחץ כדי לחזור לשיחה עם הצוות";
-    else hint.textContent = touch ? "לחץ שוב כדי לדבר איתו" : "לחץ כדי לדבר איתו ישירות";
+    if (talking) hint.textContent = t("אתה מדבר איתו עכשיו");
+    else if (name === "manager") hint.textContent = touch ? t("לחץ שוב כדי לחזור לצוות") : t("לחץ כדי לחזור לשיחה עם הצוות");
+    else hint.textContent = touch ? t("לחץ שוב כדי לדבר איתו") : t("לחץ כדי לדבר איתו ישירות");
     card.append(head, about, state, hint);
     card.classList.remove("hidden");
     const w = card.offsetWidth, h = card.offsetHeight;
@@ -316,8 +322,8 @@
     const old = el("talk-avatar");
     const fresh = Object.assign(avatar(direct ? target : "manager"), { id: "talk-avatar" });
     old.replaceWith(fresh);
-    el("talk-name").textContent = direct ? label(target) : "הצוות";
-    el("talk-role").textContent = direct ? "שיחה ישירה. " + (ABOUT[target] || "") : "המנהל מעביר כל הודעה לסוכן הנכון";
+    el("talk-name").textContent = direct ? label(target) : t("הצוות");
+    el("talk-role").textContent = direct ? t("שיחה ישירה. ") + (ABOUT[target] ? t(ABOUT[target]) : "") : t("המנהל מעביר כל הודעה לסוכן הנכון");
     el("talk-back").classList.toggle("hidden", !direct);
     input.placeholder = placeholderText();
     return fresh;
@@ -325,9 +331,10 @@
 
   function placeholderText() {
     const p = projectsById[thread];
-    const inName = p ? "ב" + (p.name.startsWith("ה") ? p.name.slice(1) : p.name) : "";
-    if (target !== "manager") return "כתוב ל" + label(target) + "...";
-    return p ? "מה לעשות " + inName + "?" : "כתוב לצוות...";
+    if (target !== "manager") return t("כתוב ל{name}...", { name: label(target) });
+    if (!p) return t("כתוב לצוות...");
+    if (I18n.lang === "en") return t("מה לעשות ב{name}?", { name: p.name });
+    return "מה לעשות ב" + (p.name.startsWith("ה") ? p.name.slice(1) : p.name) + "?";
   }
 
   // An avatar that flies between two points on screen, along a slight arc.
@@ -503,9 +510,9 @@
 
   function copyText(text, button) {
     const done = () => {
-      button.textContent = "הועתק";
+      button.textContent = t("הועתק");
       button.classList.add("done");
-      setTimeout(() => { button.textContent = "העתק"; button.classList.remove("done"); }, 1500);
+      setTimeout(() => { button.textContent = t("העתק"); button.classList.remove("done"); }, 1500);
     };
     const fallback = () => {
       const area = document.createElement("textarea");
@@ -551,27 +558,19 @@
       const copy = document.createElement("button");
       copy.type = "button";
       copy.className = "copy";
-      copy.textContent = "העתק";
+      copy.textContent = t("העתק");
       copy.addEventListener("click", () => copyText(rawText, copy));
       whoLine.appendChild(copy);
     }
     const bubble = document.createElement("div");
     bubble.className = "bubble";
+    bubble.dir = "auto";
     bubble.setAttribute("dir", "auto");
     bubble.innerHTML = html;
+    Markdown.isolate(bubble);
     wrap.appendChild(whoLine);
     wrap.appendChild(bubble);
-    if (notes && notes.length) {
-      const box = document.createElement("div");
-      box.className = "notes";
-      notes.forEach(([cls, text]) => {
-        const n = document.createElement("span");
-        n.className = "note " + cls;
-        n.textContent = text;
-        box.appendChild(n);
-      });
-      wrap.appendChild(box);
-    }
+    if (notes && notes.length) wrap.appendChild(notesBox(notes));
     messages.appendChild(wrap);
     scrollDown(kind === "user");
     return wrap;
@@ -606,11 +605,11 @@
 
   function whisperFor(step) {
     const role = step.role || "";
-    if (step.phase === "done" && role === "routing" && step.note && step.note !== "תשובה ישירה") whisper("manager", null, step.note);
+    if (step.phase === "done" && role === "routing" && step.note && step.note !== "תשובה ישירה" && step.note !== "direct answer") whisper("manager", null, step.note);
     if (step.phase === "done" && role === "triage" && step.note) whisper(step.agent, null, step.note);
     if (step.phase !== "start") return;
-    if (role.startsWith("consulted by ")) whisper(role.slice(13), step.agent, "מתייעץ");
-    else if (role === "review") whisper("critic", currentLead, "בודק את הטיוטה");
+    if (role.startsWith("consulted by ")) whisper(role.slice(13), step.agent, t("מתייעץ"));
+    else if (role === "review") whisper("critic", currentLead, t("בודק את הטיוטה"));
     else if (step.agent === "builder" || step.agent === "qa") {
       if (["prepare", "build", "check", "push", "pr", "preview", "qa", "recon", "scenarios", "execute", "review"].includes(role)) {
         whisper(step.agent, null, step.note || roleLabel(role));
@@ -628,7 +627,7 @@
     const tw = { target: "", shown: 0, done: null, running: false };
     const caret = '<span class="caret" aria-hidden="true"></span>';
     function paint() {
-      bubble.innerHTML = Markdown.render(tw.target.slice(0, tw.shown));
+      Markdown.renderInto(bubble, tw.target.slice(0, tw.shown));
       let last = bubble;
       while (last.lastElementChild && !["BR", "HR"].includes(last.lastElementChild.tagName)) last = last.lastElementChild;
       last.insertAdjacentHTML("beforeend", caret);
@@ -698,8 +697,8 @@
     clearInterval(timerHandle);
     if (value) {
       startedAt = Date.now();
-      if (target === "manager") setStatus("manager", "המנהל קורא את ההודעה");
-      else setStatus(target, label(target) + " קורא את ההודעה");
+      if (target === "manager") setStatus("manager", t("המנהל קורא את ההודעה"));
+      else setStatus(target, t("{name} קורא את ההודעה", { name: label(target) }));
       statusTimer.textContent = "0s";
       timerHandle = setInterval(() => { statusTimer.textContent = Math.round((Date.now() - startedAt) / 1000) + "s"; }, 1000);
     }
@@ -708,6 +707,15 @@
   // ---------- events from the engine ----------
 
   window.onEngineEvent = function (name, payload) {
+    if (name === "settings") { applySettings(payload); return; }
+    if (name === "conversation_cleared") {
+      if ((payload.thread || "general") !== thread || (payload.target || "manager") !== target) return;
+      if (payload.reload) call("GET", historyPath()).then((h) => renderHistory(h.messages || [])).catch(() => {});
+      else renderHistory([]);
+      return;
+    }
+    if (name === "turn_finished") loadPast();
+    if (name === "action") { updateActionCard(payload); return; }
     const otherThread = payload && payload.thread && payload.thread !== thread;
     const otherTarget = payload && !otherThread && (payload.target || "manager") !== target;
     const other = otherThread || otherTarget;
@@ -732,8 +740,8 @@
       updateMap(payload);
       updateSteps(payload);
       whisperFor(payload);
-      if (payload.phase === "start" && payload.role === "review") markDraft("טיוטה, המבקר בודק");
-      if (payload.phase === "start" && payload.role && payload.role.startsWith("consulted by ")) markDraft("טיוטה, מתייעץ עם " + label(payload.agent));
+      if (payload.phase === "start" && payload.role === "review") markDraft(t("טיוטה, המבקר בודק"));
+      if (payload.phase === "start" && payload.role && payload.role.startsWith("consulted by ")) markDraft(t("טיוטה, מתייעץ עם {name}", { name: label(payload.agent) }));
     } else if (name === "answer") {
       if (payload.approval && payload.approval.job_id) pendingJobs.add(payload.approval.job_id);
       if (currentLead && currentLead !== "manager" && target === "manager") pulse(currentLead, "manager");
@@ -741,7 +749,7 @@
       refreshProjects();
     } else if (name === "error") {
       clearDraft();
-      addMessage("error", "שגיאה", Markdown.escapeHtml(payload.message));
+      addMessage("error", t("שגיאה"), Markdown.escapeHtml(payload.message));
     } else if (name === "lesson_saved") {
       addLesson(payload);
     } else if (name === "decision") {
@@ -756,22 +764,106 @@
   };
 
   function addUserMessage(m) {
-    addMessage("user", "אתה", Markdown.escapeHtml(m.text), null, m.text);
+    const wrap = addMessage("user", t("אתה"), Markdown.escapeHtml(m.text), null, m.text);
+    if (m.attachments && m.attachments.length) {
+      const files = document.createElement("div");
+      files.className = "sent-files";
+      m.attachments.forEach((f) => files.appendChild(fileChip(f.name, t("{n} תווים", { n: f.chars.toLocaleString() }))));
+      wrap.appendChild(files);
+    }
   }
 
   function answerNotes(payload) {
     const notes = [];
-    (payload.saved_ideas || []).forEach((n) => notes.push(["idea", "רעיון נשמר: " + n]));
-    (payload.decisions || []).forEach((d) => notes.push(["decision", "החלטה: " + d]));
-    (payload.lessons || []).forEach((l) => notes.push(["lesson", "לקח: " + l]));
+    (payload.saved_ideas || []).forEach((n) => notes.push(["idea", t("רעיון נשמר: ") + n]));
+    (payload.decisions || []).forEach((d) => notes.push(["decision", t("החלטה: ") + d]));
+    (payload.lessons || []).forEach((l) => notes.push(["lesson", t("לקח: ") + l]));
     if (payload.warning) notes.push(["", payload.warning]);
     return notes;
+  }
+
+  // What an agent saved to memory (ideas, decisions, lessons) is bookkeeping: one quiet line that opens on tap.
+  // A warning is not bookkeeping and always shows.
+  function notesBox(notes) {
+    const box = document.createElement("div");
+    box.className = "notes";
+    const saved = notes.filter(([cls]) => cls);
+    notes.filter(([cls]) => !cls).forEach(([, text]) => {
+      const n = document.createElement("span");
+      n.className = "note warning";
+      n.textContent = text;
+      box.appendChild(n);
+    });
+    if (saved.length) {
+      const counts = { idea: 0, decision: 0, lesson: 0 };
+      saved.forEach(([cls]) => { counts[cls] = (counts[cls] || 0) + 1; });
+      const parts = [];
+      if (counts.idea) parts.push(counts.idea === 1 ? t("רעיון") : t("{n} רעיונות", { n: counts.idea }));
+      if (counts.decision) parts.push(counts.decision === 1 ? t("החלטה") : t("{n} החלטות", { n: counts.decision }));
+      if (counts.lesson) parts.push(counts.lesson === 1 ? t("לקח") : t("{n} לקחים", { n: counts.lesson }));
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "notes-toggle";
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.textContent = t("נשמר בזיכרון: ") + parts.join(", ");
+      const list = document.createElement("div");
+      list.className = "notes-list hidden";
+      saved.forEach(([cls, text]) => {
+        const n = document.createElement("span");
+        n.className = "note " + cls;
+        n.dir = "auto";
+        n.textContent = text;
+        list.appendChild(n);
+      });
+      toggle.addEventListener("click", () => {
+        const open = list.classList.toggle("hidden") === false;
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+      box.append(toggle, list);
+    }
+    return box;
   }
 
   function addAnswer(payload) {
     const wrap = addMessage("agent", label(payload.speaker), Markdown.render(payload.text), answerNotes(payload),
                             payload.text, payload.speaker, payload.model || "");
+    markLong(wrap.querySelector(".bubble"));
+    addProfileFacts(wrap, payload.profile_facts);
     if (payload.approval && payload.approval.job_id) addApproval(wrap, payload.approval);
+    addActions(wrap, payload.actions);
+  }
+
+  // Facts an agent noticed about Ron (a new client, a finished project). Nothing reaches the profile
+  // until Ron taps the button.
+  function addProfileFacts(wrap, facts) {
+    if (!facts || !facts.length) return;
+    const box = document.createElement("div");
+    box.className = "profile-facts";
+    const title = document.createElement("div");
+    title.className = "facts-title";
+    title.textContent = t("להוסיף לפרופיל שלך?");
+    box.appendChild(title);
+    facts.forEach((fact) => {
+      const row = document.createElement("div");
+      row.className = "fact";
+      const text = document.createElement("span");
+      text.dir = "auto";
+      text.textContent = fact;
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "tool";
+      add.textContent = t("הוסף");
+      add.addEventListener("click", () => {
+        add.disabled = true;
+        call("POST", "/api/profile/add", { fact: fact }).then((r) => {
+          add.textContent = r.added ? t("נוסף") : t("כבר קיים");
+          row.classList.add("added");
+        }).catch((e) => { add.disabled = false; add.textContent = t("נכשל, נסה שוב"); });
+      });
+      row.append(text, add);
+      box.appendChild(row);
+    });
+    wrap.appendChild(box);
   }
 
   // A live answer types itself out. If the same agent was already streaming a draft, the typing continues
@@ -793,7 +885,8 @@
     who.querySelector(".name").textContent = label(payload.speaker);
     tw.finish(payload.text, () => {
       const bubble = wrap.querySelector(".bubble");
-      bubble.innerHTML = Markdown.render(payload.text);
+      Markdown.renderInto(bubble, payload.text);
+      markLong(bubble);
       if (payload.model && !who.querySelector(".model")) {
         const m = document.createElement("span");
         m.className = "model";
@@ -803,29 +896,21 @@
       const copy = document.createElement("button");
       copy.type = "button";
       copy.className = "copy";
-      copy.textContent = "העתק";
+      copy.textContent = t("העתק");
       copy.addEventListener("click", () => copyText(payload.text, copy));
       who.appendChild(copy);
       const notes = answerNotes(payload);
-      if (notes.length) {
-        const box = document.createElement("div");
-        box.className = "notes";
-        notes.forEach(([cls, text]) => {
-          const n = document.createElement("span");
-          n.className = "note " + cls;
-          n.textContent = text;
-          box.appendChild(n);
-        });
-        wrap.appendChild(box);
-      }
+      if (notes.length) wrap.appendChild(notesBox(notes));
+      addProfileFacts(wrap, payload.profile_facts);
       if (payload.approval && payload.approval.job_id) addApproval(wrap, payload.approval);
+      addActions(wrap, payload.actions);
       wrap.classList.add("typed");
       scrollDown(false);
     });
   }
 
   function addLesson(payload) {
-    addMessage("agent", label(payload.agent), "", [["lesson", "לקח נשמר: " + payload.lesson]], null, payload.agent);
+    addMessage("agent", label(payload.agent), "", [["lesson", t("לקח נשמר: ") + payload.lesson]], null, payload.agent);
   }
 
   // ---------- builder approval ----------
@@ -837,8 +922,8 @@
     const open = pendingJobs.has(approval.job_id);
     const title = document.createElement("div");
     title.className = "approval-title";
-    title.textContent = open ? "ממתין לאישור שלך: מיזוג ל-main יעלה את " + approval.project + " לפרודקשן."
-                             : "ההחלטה על השינוי הזה כבר התקבלה.";
+    title.textContent = open ? t("ממתין לאישור שלך: מיזוג ל-main יעלה את {name} לפרודקשן.", { name: approval.project })
+                             : t("ההחלטה על השינוי הזה כבר התקבלה.");
     box.appendChild(title);
     if (open) {
       const row = document.createElement("div");
@@ -846,28 +931,28 @@
       const yes = document.createElement("button");
       yes.type = "button";
       yes.className = "approve";
-      yes.textContent = "אשר והעלה לפרודקשן";
+      yes.textContent = t("אשר והעלה לפרודקשן");
       const no = document.createElement("button");
       no.type = "button";
       no.className = "reject";
-      no.textContent = "דחה";
+      no.textContent = t("דחה");
       const ask = (button, approve, confirmText) => {
         if (button.dataset.armed !== "1") {
           button.dataset.armed = "1";
           button.textContent = confirmText;
           setTimeout(() => {
-            if (button.isConnected && !button.disabled) { button.dataset.armed = ""; button.textContent = approve ? "אשר והעלה לפרודקשן" : "דחה"; }
+            if (button.isConnected && !button.disabled) { button.dataset.armed = ""; button.textContent = approve ? t("אשר והעלה לפרודקשן") : t("דחה"); }
           }, 4000);
           return;
         }
         yes.disabled = true; no.disabled = true;
-        button.textContent = "מבצע...";
+        button.textContent = t("מבצע...");
         call("POST", "/api/decide", { job_id: approval.job_id, approve: approve }).then((r) => {
-          if (!r.accepted) { title.textContent = "לא בוצע: " + (r.reason || ""); yes.disabled = false; no.disabled = false; }
-        }).catch((e) => { title.textContent = "לא בוצע: " + e.message; yes.disabled = false; no.disabled = false; });
+          if (!r.accepted) { title.textContent = t("לא בוצע: ") + (r.reason || ""); yes.disabled = false; no.disabled = false; }
+        }).catch((e) => { title.textContent = t("לא בוצע: ") + e.message; yes.disabled = false; no.disabled = false; });
       };
-      yes.addEventListener("click", () => ask(yes, true, "בטוח? לחץ שוב לאישור"));
-      no.addEventListener("click", () => ask(no, false, "לחץ שוב לדחייה"));
+      yes.addEventListener("click", () => ask(yes, true, t("בטוח? לחץ שוב לאישור")));
+      no.addEventListener("click", () => ask(no, false, t("לחץ שוב לדחייה")));
       row.appendChild(yes);
       row.appendChild(no);
       box.appendChild(row);
@@ -875,13 +960,216 @@
     wrap.appendChild(box);
   }
 
+  // ---------- actions an agent proposed in Ron's apps ----------
+
+  const ACTION_STATUS = {
+    pending: "ממתין לאישור שלך",
+    running: "מבצע...",
+    done: "בוצע",
+    failed: "לא בוצע",
+    unknown: "לא ברור אם בוצע",
+    cancelled: "בוטל",
+    expired: "פג תוקף",
+  };
+
+  const FIELD_NAMES = {
+    to: "אל", cc: "עותק", subject: "נושא", body: "תוכן", thread: "מייל", draft: "טיוטה", changes: "שינויים",
+    title: "כותרת", start: "התחלה", end: "סיום", attendees: "משתתפים", location: "מיקום", description: "תיאור",
+    event: "אירוע", response: "תשובה", name: "שם", content: "תוכן", folder: "תיקייה", file: "קובץ",
+    new_name: "שם חדש", document: "מסמך", spreadsheet: "גיליון", range: "טווח", values: "ערכים", rows: "שורות",
+    presentation: "מצגת", items: "פריטים",
+  };
+
+  const OPEN_IN = {
+    "Gmail": "פתח ב-Gmail",
+    "Google Calendar": "פתח ביומן",
+    "Google Drive": "פתח בדרייב",
+    "Google Docs": "פתח את המסמך",
+    "Google Sheets": "פתח את הגיליון",
+    "Google Slides": "פתח את המצגת",
+    "Spotify": "פתח בספוטיפיי",
+  };
+
+  // A long, structured answer gets a document layout: its first paragraph (the bottom line) stands out.
+  function markLong(bubble) {
+    const text = bubble.textContent || "";
+    const long = text.length > 300 && bubble.querySelector("h3, h4, h5, table") && bubble.firstElementChild
+      && bubble.firstElementChild.tagName === "P";
+    bubble.classList.toggle("long", Boolean(long));
+  }
+
+  function addActions(wrap, list) {
+    (list || []).forEach((action) => wrap.appendChild(actionCard(action)));
+  }
+
+  function actionCard(action) {
+    const box = document.createElement("div");
+    box.className = "action-card";
+    box.dataset.action = action.id;
+    const head = document.createElement("div");
+    head.className = "action-head";
+    const kind = document.createElement("b");
+    kind.textContent = action.label;
+    const app = document.createElement("span");
+    app.className = "action-app";
+    app.dir = "ltr";
+    app.textContent = action.connector;
+    const status = document.createElement("span");
+    status.className = "action-status";
+    head.append(kind, app, status);
+    const summary = document.createElement("div");
+    summary.className = "action-summary";
+    summary.dir = "auto";
+    summary.textContent = action.summary;
+    const details = document.createElement("dl");
+    details.className = "action-details";
+    Object.entries(action.details || {}).forEach(([key, value]) => {
+      const dt = document.createElement("dt");
+      dt.textContent = FIELD_NAMES[key] ? t(FIELD_NAMES[key]) : key;
+      const dd = document.createElement("dd");
+      dd.dir = "auto";
+      dd.textContent = value;
+      details.append(dt, dd);
+    });
+    const result = document.createElement("div");
+    result.className = "action-result";
+    result.dir = "auto";
+    const row = document.createElement("div");
+    row.className = "approval-buttons";
+    const yes = document.createElement("button");
+    yes.type = "button";
+    yes.className = "approve";
+    const no = document.createElement("button");
+    no.type = "button";
+    no.className = "reject";
+    no.textContent = t("בטל");
+    const resetYes = () => { yes.dataset.armed = ""; yes.textContent = t("אשר ובצע"); };
+    resetYes();
+    yes.addEventListener("click", () => {
+      if (yes.dataset.armed !== "1") {
+        yes.dataset.armed = "1";
+        yes.textContent = t("בטוח? לחץ שוב לביצוע");
+        setTimeout(() => { if (yes.isConnected && !yes.disabled) resetYes(); }, 4000);
+        return;
+      }
+      decideAction(box, action.id, true);
+    });
+    no.addEventListener("click", () => decideAction(box, action.id, false));
+    row.append(yes, no);
+    const open = document.createElement("a");
+    open.className = "action-link hidden";
+    open.dir = "auto";
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    box.append(head, summary, details, result, open, row);
+    paintAction(box, action);
+    return box;
+  }
+
+  function decideAction(box, id, approve) {
+    box.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    call("POST", "/api/actions/decide", { id: id, approve: approve })
+      .then(updateActionCard)
+      .catch((e) => {
+        box.querySelector(".action-result").textContent = t("לא בוצע: ") + e.message;
+        box.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+      });
+  }
+
+  function paintAction(box, action) {
+    const was = box.dataset.status;
+    box.dataset.status = action.status;
+    const finished = !["pending", "running"].includes(action.status);
+    if (finished && !box.dataset.foldable) {
+      box.dataset.foldable = "1";
+      box.classList.add("folded");
+      if (was === "running") box.classList.add("just-folded");
+      const head = box.querySelector(".action-head");
+      head.setAttribute("role", "button");
+      head.tabIndex = 0;
+      head.title = t("הצג פרטים");
+      const toggle = () => box.classList.toggle("folded");
+      head.addEventListener("click", toggle);
+      head.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+    }
+    box.querySelector(".action-status").textContent = t(ACTION_STATUS[action.status] || action.status);
+    box.querySelector(".action-result").textContent = action.result || "";
+    const open = box.querySelector(".action-link");
+    const safe = typeof action.link === "string" && /^https:\/\/(mail|calendar|drive|docs)\.google\.com\/|^https:\/\/open\.spotify\.com\//.test(action.link);
+    open.classList.toggle("hidden", !safe);
+    if (safe) {
+      open.href = action.link;
+      open.textContent = t(OPEN_IN[action.connector] || "פתח");
+    }
+    const row = box.querySelector(".approval-buttons");
+    if (row && action.status !== "pending") row.remove();
+  }
+
+  function updateActionCard(action) {
+    if (!action || !action.id) return;
+    document.querySelectorAll('.action-card[data-action="' + CSS.escape(action.id) + '"]').forEach((box) => paintAction(box, action));
+  }
+
+  // The action log (menu > action log)
+  const actionsPanel = el("actions-panel");
+  const LOG_KINDS = {
+    proposed: "סוכן הציע",
+    approved: "אישרת",
+    cancelled: "ביטלת",
+    done: "בוצע",
+    failed: "לא בוצע",
+    unknown: "לא ברור אם בוצע",
+    granted: "נתת גישה",
+    revoked: "הסרת גישה",
+    builder_approved: "אישרת מיזוג של Builder",
+    builder_rejected: "דחית שינוי של Builder",
+  };
+
+  async function loadActionLog() {
+    const list = el("actions-list");
+    list.innerHTML = "";
+    let data;
+    try { data = await call("GET", "/api/actions"); } catch (e) { list.textContent = t("שגיאה: ") + e.message; return; }
+    if (!data.entries.length) {
+      const empty = document.createElement("li");
+      empty.className = "muted";
+      empty.textContent = t("עוד אין פעולות.");
+      list.appendChild(empty);
+      return;
+    }
+    data.entries.forEach((entry) => {
+      const li = document.createElement("li");
+      li.className = "log-entry " + entry.kind;
+      const when = document.createElement("span");
+      when.className = "log-time ltr";
+      when.textContent = (entry.time || "").replace("T", " ").slice(5, 16);
+      const what = document.createElement("b");
+      what.textContent = t(LOG_KINDS[entry.kind] || entry.kind);
+      const who = [entry.agent ? label(entry.agent) : "", entry.connector || ""].filter(Boolean).join(" · ");
+      const meta = document.createElement("span");
+      meta.className = "log-meta";
+      meta.textContent = who;
+      const text = document.createElement("div");
+      text.className = "log-text";
+      text.dir = "auto";
+      text.textContent = [entry.summary, entry.result].filter(Boolean).join(" | ");
+      li.append(when, what, meta, text);
+      list.appendChild(li);
+    });
+  }
+  el("open-actions").addEventListener("click", () => { if (!ready) return; actionsPanel.classList.remove("hidden"); loadActionLog(); });
+  el("actions-refresh").addEventListener("click", () => ready && loadActionLog());
+  el("actions-close").addEventListener("click", () => actionsPanel.classList.add("hidden"));
+  actionsPanel.addEventListener("click", (e) => { if (e.target === actionsPanel) actionsPanel.classList.add("hidden"); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") actionsPanel.classList.add("hidden"); });
+
   function closeApproval(payload) {
     if (payload.status !== "error") pendingJobs.delete(payload.job_id);
     document.querySelectorAll('.approval[data-job="' + CSS.escape(payload.job_id) + '"]').forEach((box) => {
       const buttons = box.querySelector(".approval-buttons");
       if (buttons && payload.status !== "error") buttons.remove();
       if (buttons && payload.status === "error") buttons.querySelectorAll("button").forEach((b) => {
-        b.disabled = false; delete b.dataset.armed; b.textContent = b.classList.contains("approve") ? "אשר והעלה לפרודקשן" : "דחה";
+        b.disabled = false; delete b.dataset.armed; b.textContent = b.classList.contains("approve") ? t("אשר והעלה לפרודקשן") : t("דחה");
       });
       const title = box.querySelector(".approval-title");
       if (title) title.textContent = payload.message;
@@ -896,12 +1184,12 @@
     box.className = "empty";
     box.id = "empty";
     const h = document.createElement("h1");
-    h.textContent = "עובדים על " + p.name;
+    h.textContent = t("עובדים על {name}", { name: p.name });
     const para = document.createElement("p");
-    para.textContent = "כל מה שתכתוב כאן נוגע לפרויקט הזה. בקשה לשנות משהו עוברת לבונה, ושום דבר לא עולה לפרודקשן בלי האישור שלך.";
+    para.textContent = t("כל מה שתכתוב כאן נוגע לפרויקט הזה. בקשה לשנות משהו עוברת לבונה, ושום דבר לא עולה לפרודקשן בלי האישור שלך.");
     const starters = document.createElement("div");
     starters.className = "starters";
-    ["תריץ בדיקת QA על האפליקציה", "מה הכי כדאי לשפר קודם?", "מה השתנה בשינוי האחרון?"].forEach((t) => {
+    ["תריץ בדיקת QA על האפליקציה", "מה הכי כדאי לשפר קודם?", "מה השתנה בשינוי האחרון?"].map(t).forEach((t) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "starter";
@@ -923,14 +1211,14 @@
     const big = avatar(target);
     big.classList.add("big");
     const h = document.createElement("h1");
-    h.textContent = "שיחה ישירה עם " + label(target);
+    h.textContent = t("שיחה ישירה עם {name}", { name: label(target) });
     const para = document.createElement("p");
-    para.textContent = (ABOUT[target] || "") + "." + (p ? " השיחה הזאת נוגעת ל" + p.name + "." : "") +
-      " ההודעות הולכות ישר אליו, והמנהל מקבל סיכום קצר של מה שתסכמו.";
-    if (target === "builder") para.textContent += " שאלה מקבלת תשובה. בקשה לשנות קוד פותחת PR, ושום דבר לא עולה בלי האישור שלך.";
+    para.textContent = (ABOUT[target] ? t(ABOUT[target]) : "") + "." + (p ? " " + t("השיחה הזאת נוגעת ל{name}.", { name: p.name }) : "") +
+      " " + t("ההודעות הולכות ישר אליו, והמנהל מקבל סיכום קצר של מה שתסכמו.");
+    if (target === "builder") para.textContent += " " + t("שאלה מקבלת תשובה. בקשה לשנות קוד פותחת PR, ושום דבר לא עולה בלי האישור שלך.");
     const starters = document.createElement("div");
     starters.className = "starters";
-    (STARTERS[target] || []).forEach((t) => {
+    (STARTERS[target] || []).map(t).forEach((t) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "starter";
@@ -973,13 +1261,14 @@
   el("focus-close").addEventListener("click", () => switchThread("general"));
 
   function renderHistory(list) {
+    loadPast();
     messages.innerHTML = "";
     draftBox = null;
     if (!list.length) { messages.appendChild(emptyFor(thread)); return; }
     list.forEach((m) => {
       if (m.kind === "user") addUserMessage(m);
       else if (m.kind === "answer") addAnswer(m);
-      else if (m.kind === "error") addMessage("error", "שגיאה", Markdown.escapeHtml(m.message));
+      else if (m.kind === "error") addMessage("error", t("שגיאה"), Markdown.escapeHtml(m.message));
       else if (m.kind === "lesson") addLesson(m);
       else if (m.kind === "decision") addMessage(m.status === "error" ? "error" : "agent", label("builder"), Markdown.escapeHtml(m.message), null, null, "builder");
     });
@@ -1003,7 +1292,7 @@
     if (!projects || !projects.length) {
       const li = document.createElement("li");
       li.className = "rail-hint";
-      li.textContent = "אין פרויקטים. מוסיפים אותם ב-config/projects.yaml.";
+      li.textContent = t("אין פרויקטים. מוסיפים אותם ב-config/projects.yaml.");
       list.appendChild(li);
       return;
     }
@@ -1016,7 +1305,8 @@
       head.className = "project-name";
       const dot = document.createElement("span");
       const last = p.last || null;
-      const [cls, words] = last ? (PROJECT_STATE[last.status] || ["", "בעבודה"]) : ["", "אין עדיין שינויים מהבונה"];
+      const [cls, rawWords] = last ? (PROJECT_STATE[last.status] || ["", "בעבודה"]) : ["", "אין עדיין שינויים מהבונה"];
+      const words = t(rawWords);
       dot.className = "dot " + (p.pending ? "pending" : cls);
       head.appendChild(dot);
       head.appendChild(document.createTextNode(p.name));
@@ -1034,7 +1324,7 @@
       li.appendChild(button);
       const links = document.createElement("div");
       links.className = "project-links";
-      [[p.url, "האתר"], [last && last.preview_url, "preview"], [last && last.pr_url, "pull request"],
+      [[p.url, t("האתר")], [last && last.preview_url, "preview"], [last && last.pr_url, "pull request"],
        [p.repo ? "https://github.com/" + p.repo : "", "GitHub"]].forEach(([href, text]) => {
         if (!href) return;
         const a = document.createElement("a");
@@ -1063,25 +1353,142 @@
     input.style.height = Math.min(input.scrollHeight, 200) + "px";
   }
 
+  // ---------- attachments ----------
+
+  const MAX_FILES = 5;
+  const MAX_FILE_BYTES = 6000000;
+  const attachBox = el("attachments");
+  const fileInput = el("file-input");
+  let attached = [];
+
+  function fileChip(name, detail, onRemove, state) {
+    const chip = document.createElement("span");
+    chip.className = "file-chip" + (state ? " " + state : "");
+    const icon = document.createElement("span");
+    icon.className = "file-icon";
+    icon.textContent = (name.split(".").pop() || "").slice(0, 4).toUpperCase();
+    const label = document.createElement("span");
+    label.className = "file-name";
+    label.dir = "auto";
+    label.textContent = name;
+    const info = document.createElement("span");
+    info.className = "file-info";
+    info.textContent = detail || "";
+    chip.append(icon, label, info);
+    if (onRemove) {
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "file-remove";
+      x.setAttribute("aria-label", t("הסר את {name}", { name: name }));
+      x.textContent = "×";
+      x.addEventListener("click", onRemove);
+      chip.appendChild(x);
+    }
+    return chip;
+  }
+
+  function renderAttachments() {
+    attachBox.innerHTML = "";
+    attachBox.classList.toggle("hidden", attached.length === 0);
+    attached.forEach((f) => {
+      const detail = f.status === "uploading" ? t("קורא...") : f.status === "error" ? f.error
+        : t("{n} תווים", { n: f.chars.toLocaleString() }) + (f.cut ? t(", נחתך") : "");
+      attachBox.appendChild(fileChip(f.name, detail, () => {
+        attached = attached.filter((x) => x !== f);
+        renderAttachments();
+      }, f.status));
+    });
+    el("send").disabled = attached.some((f) => f.status === "uploading");
+  }
+
+  function addFiles(list) {
+    Array.from(list || []).forEach((file) => {
+      if (attached.length >= MAX_FILES) return;
+      const item = { name: file.name, status: "uploading", chars: 0, cut: false, id: null, error: "" };
+      attached.push(item);
+      if (file.size > MAX_FILE_BYTES) {
+        Object.assign(item, { status: "error", error: t("גדול מ-6MB") });
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const data = String(reader.result).split(",")[1] || "";
+        call("POST", "/api/upload", { name: file.name, data: data }).then((r) => {
+          Object.assign(item, { status: "ready", id: r.id, chars: r.chars, cut: r.cut });
+        }).catch((e) => {
+          Object.assign(item, { status: "error", error: e.message });
+        }).then(renderAttachments);
+      };
+      reader.onerror = () => { Object.assign(item, { status: "error", error: t("לא נקרא") }); renderAttachments(); };
+      reader.readAsDataURL(file);
+    });
+    renderAttachments();
+    if (!isPhone()) input.focus();
+  }
+
+  el("attach").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => { addFiles(fileInput.files); fileInput.value = ""; });
+  input.addEventListener("paste", (e) => {
+    const files = e.clipboardData && e.clipboardData.files;
+    if (files && files.length) { e.preventDefault(); addFiles(files); }
+  });
+
+  // drag a file anywhere on the chat to attach it
+  const chatPane = document.querySelector(".chat");
+  const dropHint = el("drop-hint");
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+  chatPane.addEventListener("dragenter", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    dropHint.classList.remove("hidden");
+  });
+  chatPane.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+  chatPane.addEventListener("dragleave", () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) dropHint.classList.add("hidden");
+  });
+  chatPane.addEventListener("drop", (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dropHint.classList.add("hidden");
+    addFiles(e.dataTransfer.files);
+  });
+  window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener("drop", (e) => { if (hasFiles(e)) e.preventDefault(); });
+
   async function send() {
     const text = input.value.trim();
-    if (!text || busy || !ready) return;
+    const files = attached.filter((f) => f.status === "ready");
+    if ((!text && !files.length) || busy || !ready) return;
+    if (attached.some((f) => f.status === "uploading")) return;
     input.value = "";
     autosize();
     let result;
     try {
       result = await call("POST", "/api/send", { text: text, target: target, model: modelSelect.value,
-                                                 project: thread === "general" ? null : thread });
+                                                 project: thread === "general" ? null : thread,
+                                                 attachments: files.map((f) => f.id) });
     } catch (e) {
       input.value = text;
-      if (e.message !== "login required") addMessage("error", "שגיאה", Markdown.escapeHtml("ההודעה לא נשלחה: " + e.message));
+      if (e.message !== "login required") addMessage("error", t("שגיאה"), Markdown.escapeHtml(t("ההודעה לא נשלחה: ") + e.message));
       return;
     }
-    if (!result.accepted && result.reason === "busy") {
+    if (result.accepted) {
+      attached = [];
+      renderAttachments();
+    } else if (result.reason === "busy") {
       input.value = text;
-      addMessage("error", "שגיאה", "המערכת עדיין עובדת על ההודעה הקודמת.");
-    } else if (!result.accepted && result.reason !== "empty") {
-      addMessage("error", "שגיאה", Markdown.escapeHtml(result.reason || "ההודעה לא נשלחה"));
+      addMessage("error", t("שגיאה"), t("המערכת עדיין עובדת על ההודעה הקודמת."));
+    } else if (result.reason === "attachments expired") {
+      input.value = text;
+      attached = [];
+      renderAttachments();
+      addMessage("error", t("שגיאה"), t("הקבצים המצורפים פגו (השרת הופעל מחדש). צרף אותם שוב."));
+    } else if (result.reason !== "empty") {
+      addMessage("error", t("שגיאה"), Markdown.escapeHtml(result.reason || t("ההודעה לא נשלחה")));
     }
   }
 
@@ -1097,6 +1504,206 @@
     if (starter) { input.value = starter.dataset.text; send(); }
   });
   el("open-memory").addEventListener("click", () => { const d = desktop(); if (d) d.open_memory(); });
+  Onboarding.init(call);
+  el("open-profile").addEventListener("click", () => { if (ready) Onboarding.open("profile"); });
+
+  // ---------- the "more" menu ----------
+
+  const menu = el("menu");
+  const menuButton = el("menu-button");
+  function setMenu(open) {
+    menu.classList.toggle("hidden", !open);
+    menuButton.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      const first = menu.querySelector(".menu-item:not([hidden])");
+      if (first && !isPhone()) first.focus();
+    }
+  }
+  menuButton.addEventListener("click", (e) => { e.stopPropagation(); setMenu(menu.classList.contains("hidden")); });
+  menu.addEventListener("click", (e) => { if (e.target.closest(".menu-item")) setMenu(false); });
+  document.addEventListener("pointerdown", (e) => {
+    if (!menu.classList.contains("hidden") && !e.target.closest("#menu, #menu-button")) setMenu(false);
+  });
+  menu.addEventListener("keydown", (e) => {
+    const items = Array.from(menu.querySelectorAll(".menu-item")).filter((b) => b.offsetParent !== null);
+    const i = items.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    if (e.key === "Escape") { setMenu(false); menuButton.focus(); }
+  });
+
+  // ---------- settings (shared by every device) ----------
+
+  const settingsPanel = el("settings-panel");
+  const nameInput = el("set-name");
+  let settings = { ui_language: I18n.lang, answer_language: "he", display_name: "" };
+  let nameTimer = null;
+
+  function renderSettings() {
+    settingsPanel.querySelectorAll(".seg").forEach((seg) => {
+      seg.querySelectorAll("button").forEach((b) => {
+        const on = b.dataset.value === settings[seg.dataset.key];
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-checked", on ? "true" : "false");
+      });
+    });
+    if (document.activeElement !== nameInput) nameInput.value = settings.display_name || "";
+  }
+
+  // Returns false when the page reloads to switch the interface language.
+  function applySettings(next) {
+    settings = Object.assign({}, settings, next || {});
+    I18n.remember(settings.ui_language);
+    if (settings.ui_language !== I18n.lang) {
+      location.reload();
+      return false;
+    }
+    renderSettings();
+    return true;
+  }
+
+  async function saveSettings(changes) {
+    const status = el("settings-status");
+    status.textContent = t("שומר...");
+    try {
+      const saved = await call("POST", "/api/settings", changes);
+      if (applySettings(saved)) {
+        status.textContent = t("נשמר");
+        setTimeout(() => { if (status.textContent === t("נשמר")) status.textContent = ""; }, 1800);
+      }
+    } catch (e) {
+      status.textContent = t("השמירה נכשלה: ") + e.message;
+      renderSettings();
+    }
+  }
+
+  // ---------- connectors (inside settings) ----------
+
+  const connectorsBox = el("connectors");
+  const CONNECTOR_STATUS = {
+    connected: ["ok", "מחובר"],
+    needs_auth: ["warn", "צריך להתחבר ב-claude.ai"],
+    missing: ["off", "לא מחובר"],
+    error: ["warn", "שגיאה"],
+  };
+  let connectorsChecking = false;
+
+  function renderConnectors(data) {
+    connectorsBox.innerHTML = "";
+    const rows = (data && data.connectors) || [];
+    rows.forEach((c) => {
+      const row = document.createElement("div");
+      row.className = "connector" + (c.supported ? "" : " unsupported");
+      const head = document.createElement("div");
+      head.className = "connector-head";
+      const name = document.createElement("b");
+      name.dir = "ltr";
+      name.textContent = c.name;
+      const [cls, words] = CONNECTOR_STATUS[c.status] || CONNECTOR_STATUS.error;
+      const chip = document.createElement("span");
+      chip.className = "conn-status " + cls;
+      chip.textContent = t(words);
+      head.append(name, chip);
+      row.appendChild(head);
+      const about = document.createElement("div");
+      about.className = "connector-about";
+      about.textContent = c.supported ? (I18n.lang === "en" ? c.about[1] : c.about[0]) : t("עוד לא זמין לסוכנים");
+      row.appendChild(about);
+      if (c.supported && c.status === "connected") {
+        const agents = document.createElement("div");
+        agents.className = "conn-agents";
+        agents.setAttribute("role", "group");
+        agents.setAttribute("aria-label", t("סוכנים שיכולים להשתמש ב-{name}", { name: c.name }));
+        (data.agents || []).forEach((agent) => {
+          const on = c.agents.includes(agent);
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "conn-agent" + (on ? " on" : "");
+          b.style.setProperty("--agent-color", color(agent));
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+          b.appendChild(avatar(agent, "small"));
+          b.appendChild(document.createTextNode(label(agent)));
+          b.addEventListener("click", () => {
+            b.disabled = true;
+            call("POST", "/api/connectors/grant", { name: c.name, agent: agent, allowed: !on })
+              .then(renderConnectors)
+              .catch((e) => { el("settings-status").textContent = t("השמירה נכשלה: ") + e.message; b.disabled = false; });
+          });
+          agents.appendChild(b);
+        });
+        row.appendChild(agents);
+      }
+      connectorsBox.appendChild(row);
+    });
+    const time = el("connectors-time");
+    time.textContent = "";
+    if (data && data.checked_at) {
+      const when = document.createElement("span");
+      when.className = "ltr";
+      when.textContent = data.checked_at.replace("T", " ").slice(0, 16);
+      time.append(t("נבדק: "), when);
+    } else {
+      time.textContent = t("עוד לא נבדק אילו אפליקציות מחוברות.");
+    }
+  }
+
+  async function refreshConnectors() {
+    if (connectorsChecking) return;
+    connectorsChecking = true;
+    const button = el("connectors-refresh");
+    button.disabled = true;
+    button.textContent = t("בודק... (עד דקה)");
+    try {
+      renderConnectors(await call("POST", "/api/connectors/refresh", {}));
+    } catch (e) {
+      el("connectors-time").textContent = t("הבדיקה נכשלה: ") + e.message;
+    } finally {
+      connectorsChecking = false;
+      button.disabled = false;
+      button.textContent = t("בדוק שוב");
+    }
+  }
+
+  async function loadConnectors() {
+    try {
+      const data = await call("GET", "/api/connectors");
+      renderConnectors(data);
+      if (!data.checked_at) refreshConnectors();
+    } catch (e) { /* settings still work without it */ }
+  }
+  el("connectors-refresh").addEventListener("click", refreshConnectors);
+
+  function openSettings() {
+    if (!ready) return;
+    renderSettings();
+    loadConnectors();
+    el("settings-status").textContent = "";
+    settingsPanel.classList.remove("hidden");
+    if (!isPhone()) nameInput.focus();
+  }
+  const closeSettings = () => settingsPanel.classList.add("hidden");
+
+  settingsPanel.querySelectorAll(".seg button").forEach((b) => {
+    b.addEventListener("click", () => {
+      const key = b.closest(".seg").dataset.key;
+      if (settings[key] === b.dataset.value) return;
+      settings[key] = b.dataset.value;
+      renderSettings();
+      saveSettings({ [key]: b.dataset.value });
+    });
+  });
+  nameInput.addEventListener("input", () => {
+    clearTimeout(nameTimer);
+    nameTimer = setTimeout(() => saveSettings({ display_name: nameInput.value }), 700);
+  });
+  el("open-settings").addEventListener("click", openSettings);
+  el("settings-close").addEventListener("click", closeSettings);
+  el("settings-profile").addEventListener("click", () => { closeSettings(); Onboarding.open("profile"); });
+  settingsPanel.addEventListener("click", (e) => { if (e.target === settingsPanel) closeSettings(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !settingsPanel.classList.contains("hidden")) closeSettings(); });
+  window.onProfileSaved = () => {
+    addMessage("agent", label("manager"), Markdown.escapeHtml(t("הפרופיל נשמר. מעכשיו כל הסוכנים קוראים אותו לפני כל תשובה.")), null, null, "manager");
+  };
 
   // ---------- panes (phone) ----------
 
@@ -1158,34 +1765,35 @@
 
   function usageTable(windows) {
     const models = Array.from(new Set(Object.keys(windows["7d"] || {}).concat(Object.keys(windows["5h"] || {}))));
-    if (!models.length) return '<p class="muted">המערכת עוד לא השתמשה במודלים.</p>';
+    if (!models.length) return '<p class="muted">' + Markdown.escapeHtml(t("המערכת עוד לא השתמשה במודלים.")) + '</p>';
     const cell = (w, m, key) => ((windows[w] || {})[m] || {})[key] || 0;
     const rows = models.sort().map((m) =>
-      "<tr><td>" + Markdown.escapeHtml(MODEL_NAMES[m] || m) + "</td>" +
+      "<tr><td>" + Markdown.escapeHtml((MODEL_NAMES[m] ? t(MODEL_NAMES[m]) : m)) + "</td>" +
       '<td class="num">' + cell("5h", m, "calls") + "</td>" +
       '<td class="num">' + cell("7d", m, "calls") + "</td>" +
       '<td class="num">' + Math.round(cell("7d", m, "seconds") / 60) + "m</td></tr>").join("");
-    return '<table class="usage-table"><thead><tr><th>מודל</th><th>קריאות ב-5 שעות</th><th>קריאות בשבוע</th><th>זמן בשבוע</th></tr></thead><tbody>' +
+    return '<table class="usage-table"><thead><tr><th>' + t("מודל") + '</th><th>' + t("קריאות ב-5 שעות") + '</th><th>' +
+      t("קריאות בשבוע") + '</th><th>' + t("זמן בשבוע") + '</th></tr></thead><tbody>' +
       rows + "</tbody></table>";
   }
 
   async function loadQuota() {
-    el("quota-agy").textContent = "טוען...";
+    el("quota-agy").textContent = t("טוען...");
     el("quota-local").innerHTML = "";
     let data;
-    try { data = await call("GET", "/api/quota"); } catch (e) { el("quota-agy").textContent = "שגיאה: " + e.message; return; }
+    try { data = await call("GET", "/api/quota"); } catch (e) { el("quota-agy").textContent = t("שגיאה: ") + e.message; return; }
     el("quota-local").innerHTML = usageTable(data.local.windows);
     const hit = data.local.last_quota_hit;
     const alert = el("quota-alert");
     if (hit) {
-      alert.textContent = "פגיעה אחרונה במכסה: " + hit.time.replace("T", " ") + " (" + (MODEL_NAMES[hit.model] || hit.model) + ")";
+      alert.textContent = t("פגיעה אחרונה במכסה: ") + hit.time.replace("T", " ") + " (" + (MODEL_NAMES[hit.model] ? t(MODEL_NAMES[hit.model]) : hit.model) + ")";
       alert.classList.remove("hidden");
     } else {
       alert.classList.add("hidden");
     }
     const agy = data.antigravity;
     el("quota-agy").textContent = agy.text + (agy.hint ? "\n\n" + agy.hint : "");
-    el("quota-time").textContent = "נבדק: " + data.checked_at.replace("T", " ");
+    el("quota-time").textContent = t("נבדק: ") + data.checked_at.replace("T", " ");
   }
 
   el("open-quota").addEventListener("click", () => { if (!ready) return; quotaPanel.classList.remove("hidden"); loadQuota(); });
@@ -1221,7 +1829,7 @@
       init();
     } else {
       const byStatus = { 401: "סיסמה שגויה", 429: "יותר מדי ניסיונות, חכה 10 דקות", 503: "עוד לא הוגדרה סיסמה במחשב" };
-      loginError.textContent = byStatus[result.__status] || result.error || "הכניסה נכשלה";
+      loginError.textContent = byStatus[result.__status] ? t(byStatus[result.__status]) : (result.error || t("הכניסה נכשלה"));
     }
   });
 
@@ -1263,6 +1871,104 @@
     } catch (e) { /* the next reconnect tries again */ }
   }
 
+  // ---------- earlier conversations of this place (general, a project, or one agent) ----------
+
+  const past = el("past");
+  const pastList = el("past-list");
+  let pastTimer = null;
+
+  function whenText(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    const now = new Date();
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(now) - day(d)) / 86400000);
+    const time = d.toLocaleTimeString(I18n.lang === "en" ? "en-GB" : "he-IL", { hour: "2-digit", minute: "2-digit" });
+    if (diff === 0) return time;
+    if (diff === 1) return t("אתמול");
+    if (diff < 7) return d.toLocaleDateString(I18n.lang === "en" ? "en-GB" : "he-IL", { weekday: "long" });
+    return d.toLocaleDateString(I18n.lang === "en" ? "en-GB" : "he-IL", { day: "numeric", month: "numeric" });
+  }
+
+  function loadPast() {
+    clearTimeout(pastTimer);
+    pastTimer = setTimeout(async () => {
+      const place = thread + "|" + target;
+      let data;
+      try {
+        data = await call("GET", "/api/conversations?thread=" + encodeURIComponent(thread) + "&target=" + encodeURIComponent(target));
+      } catch (e) { return; }
+      if (place !== thread + "|" + target) return;  // Ron moved on meanwhile
+      renderPast(data.conversations || []);
+    }, 120);
+  }
+
+  function renderPast(list) {
+    pastList.innerHTML = "";
+    past.classList.toggle("hidden", !list.some((c) => !c.current));
+    list.forEach((c) => {
+      const li = document.createElement("li");
+      li.className = "past-item" + (c.current ? " current" : "");
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "past-open";
+      if (c.current) open.setAttribute("aria-current", "true");
+      const title = document.createElement("span");
+      title.className = "past-title";
+      title.dir = "auto";
+      title.textContent = c.title || t("שיחה בלי כותרת");
+      const when = document.createElement("span");
+      when.className = "past-when";
+      when.textContent = whenText(c.updated);
+      open.append(title, when);
+      open.addEventListener("click", async () => {
+        if (c.current) { showPane("chat"); return; }
+        try {
+          const r = await call("POST", "/api/conversations/open", { id: c.id });
+          renderHistory(r.messages || []);
+          showPane("chat");
+        } catch (e) { addMessage("error", t("שגיאה"), Markdown.escapeHtml(e.message)); }
+      });
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "past-delete";
+      del.setAttribute("aria-label", t("מחק את השיחה"));
+      del.title = t("מחק את השיחה");
+      del.textContent = "×";
+      del.addEventListener("click", async () => {
+        if (del.dataset.armed !== "1") {
+          del.dataset.armed = "1";
+          del.textContent = t("למחוק?");
+          setTimeout(() => { if (del.isConnected) { del.dataset.armed = ""; del.textContent = "×"; } }, 3000);
+          return;
+        }
+        try {
+          await call("POST", "/api/conversations/delete", { id: c.id });
+          if (c.current) renderHistory([]); else loadPast();
+        } catch (e) { addMessage("error", t("שגיאה"), Markdown.escapeHtml(e.message)); }
+      });
+      li.append(open, del);
+      pastList.appendChild(li);
+    });
+  }
+
+  // New conversation: keeps this one in the list and starts an empty one. Long-term memory stays.
+  const newChat = el("new-chat");
+  newChat.addEventListener("click", async () => {
+    if (!ready || newChat.disabled) return;
+    if (!messages.querySelector(".msg")) { input.focus(); return; }
+    newChat.disabled = true;
+    try {
+      await call("POST", "/api/conversation/new", { thread: thread, target: target });
+      renderHistory([]);
+      input.focus();
+    } catch (e) {
+      addMessage("error", t("שגיאה"), Markdown.escapeHtml(e.message));
+    } finally {
+      newChat.disabled = false;
+    }
+  });
+
   function historyPath() {
     return "/api/history?thread=" + encodeURIComponent(thread) + "&target=" + encodeURIComponent(target);
   }
@@ -1274,10 +1980,11 @@
     } catch (e) {
       return;
     }
+    if (state.settings && !applySettings(state.settings)) return;
     let savedTarget = "manager";
     try { savedTarget = localStorage.getItem(TARGET_KEY) || "manager"; } catch (e) { /* default */ }
     target = (state.agents || []).includes(savedTarget) ? savedTarget : "manager";
-    fillSelect(modelSelect, state.models, (v) => (v === "auto" ? "אוטומטי" : v));
+    fillSelect(modelSelect, state.models, (v) => (v === "auto" ? t("אוטומטי") : v));
     buildMap(state.agents);
     claudeUsageUrl = state.claude_usage_url || "";
     pendingJobs = new Set(state.pending_jobs || []);
@@ -1290,6 +1997,8 @@
     connectEvents();
     ready = true;
     window.__ready = true;
+    const profile = state.profile || {};
+    if (!profile.done && !profile.skipped) Onboarding.open("form");
   }
 
   function markDesktop() { document.body.classList.toggle("desktop", Boolean(desktop())); }

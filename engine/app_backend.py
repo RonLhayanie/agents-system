@@ -7,13 +7,15 @@ a callable that receives (event_name, payload_dict). In the app, emit forwards t
 
 import os
 import threading
+import uuid
 import time
 import traceback
 import webbrowser
 from datetime import datetime
 from pathlib import Path
 
-from engine import quota
+from engine import actions, connectors, conversations, documents, profile, quota, settings
+from engine.settings import tr
 from engine.memory import MEMORY_DIR
 from engine.orchestrator import Orchestrator
 from engine.router import Router
@@ -22,9 +24,12 @@ ROOT = Path(__file__).resolve().parent.parent
 SESSIONS_DIR = ROOT / "logs" / "sessions"
 MANAGER = "manager"
 DRAFT_INTERVAL_SECONDS = 0.15
-MAX_LOG_MESSAGES = 600
 GENERAL = "general"
 NOTE_CHARS = 300  # how much of a direct conversation the manager sees, per exchange
+MAX_ATTACHMENT_CHARS = 60_000  # per file; more than that is cut, and the agent is told so
+MAX_ATTACHMENTS = 5
+KEPT_UPLOADS = 30
+HISTORY_FILE_CHARS = 6_000  # later turns see only the start of an attached file
 
 
 class Backend:
@@ -33,15 +38,15 @@ class Backend:
         self.router = Router()
         self.orchestrator = Orchestrator(self.router, on_event=self._on_step, on_draft=self._on_draft)
         self._last_draft = 0.0
-        self.history = {}
+        self.store = conversations.Store()
         self.busy = False
         self.last_agent = None
         self._lock = threading.Lock()
-        self._log = []
         self._deciding = set()
         self._thread = GENERAL
         self._target = MANAGER
         self._job_targets = {}
+        self._uploads = {}
         SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
         self.transcript = SESSIONS_DIR / f"{datetime.now():%Y-%m-%d_%H-%M}_app.md"
 
@@ -58,15 +63,43 @@ class Backend:
             "claude_usage_url": quota.CLAUDE_USAGE_URL,
             "pending_jobs": self.pending_jobs(),
             "projects": self.projects(),
+            "profile": profile.status(),
+            "settings": settings.load(),
         }
 
-    def send(self, text, target=MANAGER, model="auto", project=None):
+    def upload(self, name, data_b64):
+        """A file attached in the chat: its text is kept until the message that uses it is sent."""
+        name = os.path.basename(str(name or "file")).strip()[:120] or "file"
+        try:
+            text = documents.read_upload(name, data_b64)
+        except documents.DocumentError as exc:
+            return 400, {"error": str(exc)}
+        cut = len(text) > MAX_ATTACHMENT_CHARS
+        upload_id = uuid.uuid4().hex[:12]
+        with self._lock:
+            self._uploads[upload_id] = {"name": name, "text": text[:MAX_ATTACHMENT_CHARS], "cut": cut}
+            while len(self._uploads) > KEPT_UPLOADS:
+                self._uploads.pop(next(iter(self._uploads)))
+        return 200, {"id": upload_id, "name": name, "chars": min(len(text), MAX_ATTACHMENT_CHARS), "cut": cut}
+
+    def _take_attachments(self, ids):
+        files = []
+        with self._lock:
+            for upload_id in list(ids or [])[:MAX_ATTACHMENTS]:
+                item = self._uploads.pop(str(upload_id), None)
+                if item:
+                    files.append(item)
+        return files
+
+    def send(self, text, target=MANAGER, model="auto", project=None, attachments=None):
         """project: the managed project Ron is focused on, or None for the general conversation.
         target: the manager, or one agent Ron talks to directly.
         Each (project, target) pair is its own conversation with its own history."""
         text = (text or "").strip()
         target = target or MANAGER
-        if not text:
+        if attachments and not isinstance(attachments, list):
+            return {"accepted": False, "reason": "bad attachments"}
+        if not text and not attachments:
             return {"accepted": False, "reason": "empty"}
         if project and project not in self._project_names():
             return {"accepted": False, "reason": "unknown project"}
@@ -82,28 +115,78 @@ class Backend:
                 return {"accepted": False, "reason": "busy"}
             self.busy = True
 
-        user_message = {"kind": "user", "text": text, "target": target, "thread": thread}
+        files = self._take_attachments(attachments)
+        if attachments and not files:
+            self.busy = False
+            return {"accepted": False, "reason": "attachments expired"}
+        if not text:
+            text = (tr("תקרא את הקובץ המצורף ותגיד לי מה אתה חושב.", "Read the attached file and tell me what you think.")
+                    if len(files) == 1 else
+                    tr("תקרא את הקבצים המצורפים ותגיד לי מה אתה חושב.", "Read the attached files and tell me what you think."))
+        full_text = text + "".join(_file_block(f, None) for f in files)
+        history_text = text + "".join(_file_block(f, HISTORY_FILE_CHARS) for f in files)
+        user_message = {"kind": "user", "text": text, "target": target, "thread": thread,
+                        "attachments": [{"name": f["name"], "chars": len(f["text"])} for f in files]}
         self._record(dict(user_message))
         self.emit("user_message", user_message)
 
         model = None if model in (None, "", "auto") else model
-        worker = threading.Thread(target=self._run, args=(text, target, model, thread), daemon=True)
+        worker = threading.Thread(target=self._run, args=(full_text, target, model, thread, history_text),
+                                  daemon=True)
         worker.start()
         return {"accepted": True}
 
     def messages(self, thread=None, target=None):
-        """One conversation so far, so a device that connects mid-session sees the same conversation."""
+        """The current conversation of one place, so every device and every restart shows the same."""
+        found = self.store.messages(thread or GENERAL, target or MANAGER)
+        for m in found:
+            if m.get("actions"):
+                m["actions"] = [actions.get(a["id"]) or a for a in m["actions"]]
+        return found
+
+    def _history(self, thread, target):
+        return self.store.history(thread, target)
+
+    def new_conversation(self, thread, target):
+        """Keeps this conversation in the list of earlier ones and starts an empty one. The agents' short-term
+        context starts over; long-term memory (profile, decisions, ideas, lessons) stays."""
         thread = thread or GENERAL
         target = target or MANAGER
-        with self._lock:
-            return [m for m in self._log
-                    if m.get("thread", GENERAL) == thread and m.get("target", MANAGER) == target]
+        if self.busy:
+            return 409, {"error": tr("רגע, הצוות עוד עונה. אפשר להתחיל שיחה חדשה כשהתשובה תסתיים.",
+                                     "The team is still answering. Start a new conversation when it finishes.")}
+        self.store.start_new(thread, target)
+        if target == MANAGER:
+            self.last_agent = None
+        self.emit("conversation_cleared", {"thread": thread, "target": target})
+        return 200, {"ok": True}
+
+    def conversations_call(self, action, data):
+        """list {thread, target} | open {id} | delete {id}"""
+        if action == "list":
+            thread, target = str(data.get("thread") or GENERAL), str(data.get("target") or MANAGER)
+            return 200, {"conversations": self.store.list(thread, target)}
+        if self.busy:
+            return 409, {"error": tr("רגע, הצוות עוד עונה.", "The team is still answering.")}
+        if action == "open":
+            conv = self.store.open(str(data.get("id", "")))
+            if conv is None:
+                return 404, {"error": tr("השיחה לא נמצאה.", "Conversation not found.")}
+            if conv["target"] == MANAGER:
+                self.last_agent = None
+            self.emit("conversation_cleared", {"thread": conv["thread"], "target": conv["target"], "reload": True})
+            return 200, {"thread": conv["thread"], "target": conv["target"], "messages": self.messages(conv["thread"], conv["target"])}
+        if action == "delete":
+            conv = self.store.delete(str(data.get("id", "")))
+            if conv is None:
+                return 404, {"error": tr("השיחה לא נמצאה.", "Conversation not found.")}
+            self.emit("conversation_cleared", {"thread": conv["thread"], "target": conv["target"], "reload": True})
+            return 200, {"ok": True}
+        return 404, {"error": "unknown action"}
 
     def _record(self, message):
         message["time"] = datetime.now().isoformat(timespec="seconds")
-        with self._lock:
-            self._log.append(message)
-            del self._log[:-MAX_LOG_MESSAGES]
+        self.store.add_message(message, message.get("thread", GENERAL), message.get("target", MANAGER))
 
     def open_url(self, url):
         if isinstance(url, str) and url.startswith(("https://", "http://")):
@@ -126,8 +209,8 @@ class Backend:
 
     # ---------- internals ----------
 
-    def _run(self, text, target, model, thread=GENERAL):
-        history = self.history.setdefault((thread, target), [])
+    def _run(self, text, target, model, thread=GENERAL, history_text=None):
+        history = self._history(thread, target)
         project = None if thread == GENERAL else thread
         self._thread = thread
         self._target = target
@@ -138,8 +221,10 @@ class Backend:
             if text.startswith("/build"):
                 build_turn = self.orchestrator.run_build(text, project_id=project)
                 if build_turn is None:
-                    names = ", ".join(sorted(self._project_names())) or "(אין פרויקטים ב-config/projects.yaml)"
-                    self._error(f"לא מצאתי בהודעה שם של פרויקט רשום. הפרויקטים: {names}", thread)
+                    names = ", ".join(sorted(self._project_names())) or tr(
+                        "(אין פרויקטים ב-config/projects.yaml)", "(no projects in config/projects.yaml)")
+                    self._error(tr("לא מצאתי בהודעה שם של פרויקט רשום. הפרויקטים: ",
+                                   "No registered project name in the message. Projects: ") + names, thread)
                     return
             elif target == "builder":
                 build_project = self.orchestrator.build_intent(text, history, project)
@@ -172,10 +257,11 @@ class Backend:
                 self.last_agent = agent
 
             if not ok:
-                self._error("כל המודלים נכשלו. נסה שוב או בחר מודל אחר.", thread)
+                self._error(self._failure_message(), thread)
                 return
 
-            history.append({"user": text, "agent": answer})
+            history.append({"user": history_text or text, "agent": answer})
+            self.store.save(thread, target)
             if target != MANAGER:
                 self._note_for_manager(thread, target, text, answer)
             if approval and approval.get("job_id"):
@@ -187,8 +273,11 @@ class Backend:
                 "saved_ideas": [p.name for p in getattr(reply, "saved_files", [])] if reply else [],
                 "decisions": list(getattr(reply, "saved_decisions", [])) if reply else [],
                 "lessons": list(getattr(reply, "saved_lessons", [])) if reply else [],
+                "profile_facts": list(getattr(reply, "profile_facts", [])) if reply else [],
                 "warning": getattr(reply, "warning", "") if reply else "",
                 "approval": approval,
+                "actions": actions.propose(speaker, reply.proposed_actions, thread, target)
+                if reply and getattr(reply, "proposed_actions", None) else [],
                 "thread": thread,
                 "target": target,
             }
@@ -198,7 +287,7 @@ class Backend:
                 f.write(f"**Ron:** {text}\n\n**{speaker} ({used}):** {answer}\n\n")
         except Exception as exc:
             traceback.print_exc()
-            self._error(f"שגיאה פנימית: {exc}", thread)
+            self._error(tr("שגיאה פנימית: ", "Internal error: ") + str(exc), thread)
         finally:
             self.busy = False
             self.emit("turn_finished", {"thread": thread, "target": target})
@@ -206,11 +295,92 @@ class Backend:
     def _note_for_manager(self, thread, agent, text, answer):
         """A direct conversation stays between Ron and the agent, but the manager gets a short note of it,
         so after switching back he knows what was agreed."""
-        manager_history = self.history.setdefault((thread, MANAGER), [])
+        manager_history = self._history(thread, MANAGER)
         manager_history.append({
             "user": f"[Ron talked directly to the {agent} agent] {_clip(text)}",
             "agent": f"[{agent} answered] {_clip(answer)}",
         })
+        self.store.save(thread, MANAGER)
+
+    # ---------- settings ----------
+
+    def save_settings(self, changes):
+        try:
+            data = settings.save(changes)
+        except settings.SettingsError as exc:
+            return 400, {"error": str(exc)}
+        self.emit("settings", data)
+        return 200, data
+
+    # ---------- connectors ----------
+
+    def connectors_call(self, action, data):
+        try:
+            if action == "get":
+                return 200, connectors.state()
+            if action == "refresh":
+                return 200, connectors.discover()
+            if action == "grant":
+                name, agent, allowed = str(data.get("name", "")), str(data.get("agent", "")), bool(data.get("allowed"))
+                result = connectors.set_grant(name, agent, allowed)
+                actions.log("granted" if allowed else "revoked", connector=name, agent=agent)
+                return 200, result
+        except connectors.ConnectorError as exc:
+            return 400, {"error": str(exc)}
+        return 404, {"error": "not found"}
+
+    # ---------- actions in Ron's apps (approve / cancel, log) ----------
+
+    def action_decide(self, action_id, approve):
+        """Ron's Approve / Cancel on an action card. Approving runs it in the background."""
+        try:
+            if not approve:
+                action = actions.cancel(str(action_id))
+                self._action_event(action)
+                return 200, action
+            action = actions.start(str(action_id))
+        except actions.ActionError as exc:
+            return 409, {"error": str(exc)}
+        self._action_event(action)
+        threading.Thread(target=self._execute_action, args=(action["id"],), daemon=True).start()
+        return 200, action
+
+    def _execute_action(self, action_id):
+        action = actions.execute(self.router, action_id)
+        history = self._history(action["thread"], action["target"])
+        history.append({"user": f"[Ron answered your proposed action: {action['tool']} in {action['connector']}]",
+                        "agent": f"[Result: {action['status']}] {action['result']}"})
+        self.store.save(action["thread"], action["target"])
+        self._action_event(action)
+
+    def _action_event(self, action):
+        self.emit("action", action)
+
+    def action_log(self):
+        return {"entries": actions.recent()}
+
+    # ---------- owner profile (onboarding) ----------
+
+    def profile_call(self, action, data):
+        """One entry point for the profile screen. Returns (status_code, body)."""
+        try:
+            if action == "get":
+                return 200, profile.get()
+            if action == "answers":
+                return 200, profile.save_answers(data.get("answers"))
+            if action == "document":
+                return 200, profile.read_document(str(data.get("name", "")), str(data.get("data", "")))
+            if action == "compose":
+                return 200, profile.compose(self.router)
+            if action == "save":
+                return 200, profile.save_profile(str(data.get("markdown", "")))
+            if action == "add":
+                return 200, profile.add_fact(str(data.get("fact", "")))
+            if action == "skip":
+                return 200, profile.skip()
+        except profile.ProfileError as exc:
+            return 400, {"error": str(exc)}
+        return 404, {"error": "not found"}
 
     # ---------- builder approval ----------
 
@@ -235,9 +405,11 @@ class Backend:
         try:
             job = builder.approve(job_id) if approve else builder.reject(job_id)
             if approve:
-                message = f"אושר ומוזג ל-main. {job.get('project')} יעלה לפרודקשן בדקות הקרובות."
+                message = tr(f"אושר ומוזג ל-main. {job.get('project')} יעלה לפרודקשן בדקות הקרובות.",
+                             f"Approved and merged to main. {job.get('project')} will go to production in a few minutes.")
             else:
-                message = "נדחה. ה-pull request נסגר והבראנץ' נמחק. שום דבר לא עלה לפרודקשן."
+                message = tr("נדחה. ה-pull request נסגר והבראנץ' נמחק. שום דבר לא עלה לפרודקשן.",
+                             "Rejected. The pull request was closed and the branch deleted. Nothing went to production.")
             payload = {"job_id": job_id, "status": job["status"], "message": message,
                        "thread": job.get("project", GENERAL), "target": self._job_targets.get(job_id, MANAGER)}
         except Exception as exc:
@@ -246,11 +418,13 @@ class Backend:
                 thread = builder.load_job(job_id)[0].get("project", GENERAL)
             except Exception:
                 pass
-            payload = {"job_id": job_id, "status": "error", "message": f"הפעולה נכשלה: {exc}", "thread": thread,
+            payload = {"job_id": job_id, "status": "error", "message": tr("הפעולה נכשלה: ", "The action failed: ") + str(exc), "thread": thread,
                        "target": self._job_targets.get(job_id, MANAGER)}
         finally:
             with self._lock:
                 self._deciding.discard(job_id)
+        actions.log("builder_" + ("approved" if approve else "rejected"), job_id=job_id, status=payload["status"],
+                    result=payload["message"][:500])
         self._record({"kind": "decision", **payload})
         self.emit("decision", payload)
 
@@ -282,6 +456,28 @@ class Backend:
             return list(builder.load_projects())
         except Exception:
             return []
+
+    def _failure_message(self):
+        """What went wrong in plain words, and what Ron can do about it."""
+        attempts = getattr(self.router, "last_failure", None) or []
+        self.router.last_failure = []
+        errors = " ".join(a.error.lower() for a in attempts)
+        if attempts and all(a.quota_exhausted for a in attempts):
+            return tr("נגמרה המכסה במודלים שהמשימה הזאת צריכה. אפשר לחכות שהמכסה תתחדש (רואים מתי בתפריט > מכסה), "
+                      "או לבחור מודל אחר למעלה.",
+                      "The models this task needs are out of quota. Wait for it to reset (Menu > Quota), "
+                      "or pick another model at the top.")
+        if "timed out" in errors or "timeout" in errors:
+            return tr("המודל לא סיים בזמן. נסה שוב, או חלק את הבקשה לחלקים קטנים יותר.",
+                      "The model did not finish in time. Try again, or split the request into smaller parts.")
+        if "not found" in errors and ("claude" in errors or "agy" in errors):
+            return tr("לא מצאתי את Claude או את Antigravity במחשב. בדוק שהם מותקנים ושהשרת הופעל מחדש.",
+                      "Claude or Antigravity was not found on the computer. Check they are installed, then restart the server.")
+        if "auth" in errors or "login" in errors or "log in" in errors:
+            return tr("צריך להתחבר מחדש ל-Claude או ל-Google. הרץ את claude פעם אחת בחלון רגיל ותתחבר.",
+                      "Claude or Google needs you to sign in again. Run claude once in a terminal and sign in.")
+        return tr("הסוכן לא הצליח לענות הפעם. נסה שוב בעוד רגע. אם זה חוזר, שלח לי את השורה האחרונה ב-logs\\runs.jsonl.",
+                  "The agent could not answer this time. Try again in a moment. If it keeps happening, check the last line of logs\\runs.jsonl.")
 
     def _error(self, message, thread=GENERAL, target=None):
         target = target or self._target
@@ -321,3 +517,10 @@ class Backend:
 def _clip(text):
     text = " ".join((text or "").split())
     return text if len(text) <= NOTE_CHARS else text[:NOTE_CHARS] + "..."
+
+
+def _file_block(f, limit):
+    body = f["text"] if limit is None or len(f["text"]) <= limit else (
+        f["text"][:limit] + "\n[... the rest of the file was shown in full earlier; Ron can attach it again]")
+    note = " (cut, only the first part)" if f["cut"] else ""
+    return f"\n\n--- Attached file: {f['name']}{note} ---\n{body}\n--- End of {f['name']} ---"

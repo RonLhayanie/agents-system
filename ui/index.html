@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0e1325">
+  <meta name="theme-color" content="#0c0c0e">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="סוכנים">
+  <meta name="apple-mobile-web-app-title" content="סוכנים" data-i18n-attr="content">
   <title>Agents</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
@@ -16,141 +16,255 @@
 </head>
 <body data-pane="chat">
   <div class="app">
-    <aside id="projects" class="rail pane" aria-label="פרויקטים">
+    <aside id="projects" class="rail pane" aria-label="פרויקטים" data-i18n-attr="aria-label">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
           <circle cx="16" cy="16" r="4.5"/><circle cx="16" cy="4.5" r="2.4"/><circle cx="26.5" cy="11" r="2.4"/>
           <circle cx="23" cy="25" r="2.4"/><circle cx="9" cy="25" r="2.4"/><circle cx="5.5" cy="11" r="2.4"/>
         </svg>
-        <span>מערכת הסוכנים</span>
+        <span data-i18n>מערכת הסוכנים</span>
       </div>
 
       <button id="thread-general" type="button" class="project general active">
-        <div class="project-name"><span class="dot"></span>שיחה כללית<span class="unread hidden"></span></div>
-        <div class="project-state">שאלות, רעיונות ומחקר</div>
+        <div class="project-name"><span class="dot"></span><span data-i18n>שיחה כללית</span><span class="unread hidden"></span></div>
+        <div class="project-state" data-i18n>שאלות, רעיונות ומחקר</div>
       </button>
 
-      <h2 class="rail-title">פרויקטים בניהול</h2>
+      <h2 class="rail-title" data-i18n>פרויקטים בניהול</h2>
       <ul id="project-list" class="project-list"></ul>
-      <p class="rail-hint">בחר פרויקט כדי לעבוד עליו. כל פרויקט מקבל שיחה משלו, ושינוי שתבקש שם יעבור לבונה.</p>
+      <p class="rail-hint" data-i18n>בחר פרויקט כדי לעבוד עליו. כל פרויקט מקבל שיחה משלו, ושינוי שתבקש שם יעבור לבונה.</p>
+
+      <section id="past" class="past hidden" aria-labelledby="past-title">
+        <h2 id="past-title" class="rail-title" data-i18n>שיחות קודמות</h2>
+        <ul id="past-list" class="past-list"></ul>
+      </section>
 
       <div class="rail-tools">
-        <button id="open-quota" class="tool" type="button">מכסה</button>
-        <button id="open-memory" class="tool desktop-only" type="button">זיכרון</button>
-        <div class="zoom" role="group" aria-label="גודל טקסט">
-          <button id="zoom-out" class="tool" type="button" title="הקטן טקסט (Ctrl -)" aria-label="הקטן טקסט">א-</button>
-          <button id="zoom-in" class="tool" type="button" title="הגדל טקסט (Ctrl +)" aria-label="הגדל טקסט">א+</button>
+        <button id="menu-button" class="menu-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+          <span data-i18n>עוד</span>
+        </button>
+        <div id="menu" class="menu hidden" role="menu" aria-label="עוד אפשרויות" data-i18n-attr="aria-label">
+          <button id="open-settings" class="menu-item" type="button" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+            <span data-i18n>הגדרות</span>
+          </button>
+          <button id="open-profile" class="menu-item" type="button" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+            <span data-i18n>הפרופיל שלי</span>
+          </button>
+          <button id="open-quota" class="menu-item" type="button" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+            <span data-i18n>מכסה</span>
+          </button>
+          <button id="open-actions" class="menu-item" type="button" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
+            <span data-i18n>יומן פעולות</span>
+          </button>
+          <button id="open-memory" class="menu-item desktop-only" type="button" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+            <span data-i18n>תיקיית הזיכרון</span>
+          </button>
+          <div class="menu-row" role="group" aria-label="גודל טקסט" data-i18n-attr="aria-label">
+            <span data-i18n>גודל טקסט</span>
+            <button id="zoom-out" class="tool" type="button" title="הקטן טקסט (Ctrl -)" aria-label="הקטן טקסט" data-i18n-attr="aria-label,title">A−</button>
+            <button id="zoom-in" class="tool" type="button" title="הגדל טקסט (Ctrl +)" aria-label="הגדל טקסט" data-i18n-attr="aria-label,title">A+</button>
+          </div>
         </div>
       </div>
     </aside>
 
-    <main class="chat pane" aria-label="שיחה">
+    <main class="chat pane" aria-label="שיחה" data-i18n-attr="aria-label">
       <header class="chat-head">
         <div id="focus" class="focus hidden">
-          <span class="focus-label">עובד על</span>
+          <span class="focus-label" data-i18n>עובד על</span>
           <span id="focus-name" class="focus-name"></span>
-          <button id="focus-close" type="button" class="tool">לשיחה הכללית</button>
+          <button id="focus-close" type="button" class="tool" data-i18n>לשיחה הכללית</button>
         </div>
         <div id="talk" class="talk">
           <span id="talk-avatar" class="avatar"></span>
           <div class="talk-text">
-            <span id="talk-name" class="talk-name">הצוות</span>
-            <span id="talk-role" class="talk-role">המנהל מעביר כל הודעה לסוכן הנכון</span>
+            <span id="talk-name" class="talk-name" data-i18n>הצוות</span>
+            <span id="talk-role" class="talk-role" data-i18n>המנהל מעביר כל הודעה לסוכן הנכון</span>
           </div>
-          <button id="talk-back" type="button" class="tool talk-back hidden">חזרה לצוות</button>
+          <button id="talk-back" type="button" class="tool talk-back hidden" data-i18n>חזרה לצוות</button>
         </div>
-        <button id="team-toggle" type="button" class="tool team-toggle">הצוות<span id="team-toggle-dot" class="dot hidden"></span></button>
+        <button id="team-toggle" type="button" class="tool team-toggle"><span data-i18n>הצוות</span><span id="team-toggle-dot" class="dot hidden"></span></button>
         <label class="model-pick">
-          <span>מודל</span>
+          <span data-i18n>מודל</span>
           <select id="model"></select>
         </label>
+        <button id="new-chat" type="button" class="tool new-chat" title="שיחה חדשה" data-i18n-attr="title" aria-label="שיחה חדשה">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span data-i18n>שיחה חדשה</span>
+        </button>
       </header>
 
       <div id="messages" class="messages" aria-live="polite">
         <div class="empty" id="empty">
-          <h1>על מה עובדים?</h1>
-          <p>שאלה, רעיון לעסק, מחקר, או שינוי באחד הפרויקטים. המנהל יעביר לסוכן הנכון.</p>
+          <h1 data-i18n>על מה עובדים?</h1>
+          <p data-i18n>שאלה, רעיון לעסק, מחקר, או שינוי באחד הפרויקטים. המנהל יעביר לסוכן הנכון.</p>
           <div class="starters">
-            <button type="button" class="starter" data-text="תבדוק את אפליקציית המאמן">תבדוק את אפליקציית המאמן</button>
-            <button type="button" class="starter" data-text="כמה לגבות על אתר תדמית לעסק קטן?">כמה לגבות על אתר תדמית?</button>
-            <button type="button" class="starter" data-text="תחקור מי המתחרים של מערכת סוכנים לעסקים בישראל">מי המתחרים שלי?</button>
+            <button type="button" class="starter" data-text="מה יש לי ביומן השבוע?" data-i18n data-i18n-attr="data-text">מה יש לי ביומן השבוע?</button>
+            <button type="button" class="starter" data-text="תבדוק את אפליקציית המאמן" data-i18n data-i18n-attr="data-text">תבדוק את אפליקציית המאמן</button>
+            <button type="button" class="starter" data-text="כמה לגבות על אתר תדמית לעסק קטן?" data-i18n data-i18n-attr="data-text">כמה לגבות על אתר תדמית?</button>
+            <button type="button" class="starter" data-text="תחקור מי המתחרים של מערכת סוכנים לעסקים בישראל" data-i18n data-i18n-attr="data-text">מי המתחרים שלי?</button>
           </div>
         </div>
       </div>
 
-      <div id="offline" class="offline hidden">אין חיבור למחשב. מנסה להתחבר מחדש...</div>
+      <div id="offline" class="offline hidden" data-i18n>אין חיבור למחשב. מנסה להתחבר מחדש...</div>
       <div id="status" class="status hidden">
         <span id="status-avatar" class="avatar small"></span>
-        <span id="status-text">עובד</span>
+        <span id="status-text" data-i18n>עובד</span>
         <span class="wave" aria-hidden="true"><i></i><i></i><i></i></span>
         <span id="status-timer" class="timer">0s</span>
       </div>
 
       <form id="composer" class="composer">
-        <textarea id="input" rows="1" placeholder="כתוב לצוות..." dir="auto"></textarea>
-        <button id="send" type="submit" aria-label="שלח">
+        <div id="attachments" class="attachments hidden" aria-live="polite"></div>
+        <button id="attach" type="button" class="attach" aria-label="צרף קובץ" title="צרף קובץ (PDF, DOCX, טקסט, קוד)" data-i18n-attr="aria-label,title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6.5v9.2a4.5 4.5 0 0 1-9 0V5.8a3 3 0 0 1 6 0v9.4a1.5 1.5 0 0 1-3 0V7.5" /></svg>
+        </button>
+        <input id="file-input" type="file" multiple hidden
+               accept=".pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.htm,.log,.py,.js,.jsx,.ts,.tsx,.css,.sql,.sh,.ps1,.bat,.c,.h,.cpp,.hpp,.java,.cs,.go,.rs,.php,.rb,.kt,.swift,.ini,.toml">
+        <textarea id="input" rows="1" placeholder="כתוב לצוות..." dir="auto" data-i18n-attr="placeholder"></textarea>
+        <button id="send" type="submit" aria-label="שלח" data-i18n-attr="aria-label">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12 4 4l3 8-3 8 16-8Z"/></svg>
         </button>
       </form>
     </main>
 
-    <aside id="side" class="team pane" aria-label="הצוות">
+    <aside id="side" class="team pane" aria-label="הצוות" data-i18n-attr="aria-label">
       <div class="team-head">
-        <h2 class="team-title">הצוות</h2>
-        <button id="team-close" type="button" class="tool team-close">סגור</button>
+        <h2 class="team-title" data-i18n>הצוות</h2>
+        <button id="team-close" type="button" class="tool team-close" data-i18n>סגור</button>
       </div>
-      <svg id="map" viewBox="0 0 380 330" role="group" aria-label="מפת הסוכנים. לחץ על סוכן כדי לדבר איתו ישירות"></svg>
-      <p class="map-hint">לחץ על סוכן כדי לדבר איתו ישירות</p>
-      <h3 class="steps-title">מה קורה עכשיו</h3>
+      <svg id="map" viewBox="0 0 380 350" role="group" aria-label="מפת הסוכנים. לחץ על סוכן כדי לדבר איתו ישירות" data-i18n-attr="aria-label"></svg>
+      <p class="map-hint" data-i18n>לחץ על סוכן כדי לדבר איתו ישירות</p>
+      <h3 class="steps-title" data-i18n>מה קורה עכשיו</h3>
       <ol id="steps" class="steps"></ol>
-      <p id="steps-empty" class="steps-empty">הצוות ממתין להודעה הבאה.</p>
+      <p id="steps-empty" class="steps-empty" data-i18n>הצוות ממתין להודעה הבאה.</p>
     </aside>
   </div>
 
-  <nav class="tabbar" aria-label="מסכים">
-    <button type="button" data-pane="projects">פרויקטים</button>
-    <button type="button" data-pane="chat" class="active">שיחה</button>
-    <button type="button" data-pane="team">הצוות<span id="team-dot" class="dot hidden"></span></button>
+  <nav class="tabbar" aria-label="מסכים" data-i18n-attr="aria-label">
+    <button type="button" data-pane="projects" data-i18n>פרויקטים</button>
+    <button type="button" data-pane="chat" class="active" data-i18n>שיחה</button>
+    <button type="button" data-pane="team"><span data-i18n>הצוות</span><span id="team-dot" class="dot hidden"></span></button>
   </nav>
 
-  <div id="quota-panel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="מכסה">
+  <div id="quota-panel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="מכסה" data-i18n-attr="aria-label">
     <div class="panel">
       <div class="panel-head">
-        <h2>מכסה</h2>
-        <button id="quota-refresh" class="tool" type="button">רענן</button>
-        <button id="quota-close" class="tool" type="button">סגור</button>
+        <h2 data-i18n>מכסה</h2>
+        <button id="quota-refresh" class="tool" type="button" data-i18n>רענן</button>
+        <button id="quota-close" class="tool" type="button" data-i18n>סגור</button>
       </div>
       <div id="quota-alert" class="quota-alert hidden"></div>
       <section>
         <h3>Claude Pro</h3>
-        <p class="muted">אין דרך רשמית לקרוא את האחוזים של המנוי מתוך תוכנה. כאן רואים כמה המערכת עצמה השתמשה, והכפתור פותח את העמוד הרשמי עם האחוזים.</p>
-        <button id="claude-usage" type="button" class="primary">פתח את עמוד השימוש של Claude</button>
+        <p class="muted" data-i18n>אין דרך רשמית לקרוא את האחוזים של המנוי מתוך תוכנה. כאן רואים כמה המערכת עצמה השתמשה, והכפתור פותח את העמוד הרשמי עם האחוזים.</p>
+        <button id="claude-usage" type="button" class="primary" data-i18n>פתח את עמוד השימוש של Claude</button>
         <div id="quota-local"></div>
       </section>
       <section>
         <h3>Google AI Pro (Antigravity)</h3>
-        <pre id="quota-agy" dir="ltr">טוען...</pre>
+        <pre id="quota-agy" dir="ltr" data-i18n>טוען...</pre>
       </section>
       <p id="quota-time" class="muted small-text"></p>
     </div>
   </div>
 
-  <div id="login-panel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="כניסה">
+  <div id="actions-panel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="יומן פעולות" data-i18n-attr="aria-label">
+    <div class="panel">
+      <div class="panel-head">
+        <h2 data-i18n>יומן פעולות</h2>
+        <button id="actions-refresh" class="tool" type="button" data-i18n>רענן</button>
+        <button id="actions-close" class="tool" type="button" data-i18n>סגור</button>
+      </div>
+      <p class="set-intro" data-i18n>כל מה שהמערכת עשתה מחוץ לשיחה: פעולות שסוכנים הציעו, מה אישרת ומה ביטלת, התוצאות, שינויי הרשאות ואישורי Builder.</p>
+      <ol id="actions-list" class="log-list"></ol>
+    </div>
+  </div>
+
+  <div id="settings-panel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="הגדרות" data-i18n-attr="aria-label">
+    <div class="panel settings">
+      <div class="panel-head">
+        <h2 data-i18n>הגדרות</h2>
+        <button id="settings-close" class="tool" type="button" data-i18n>סגור</button>
+      </div>
+      <section>
+        <h3 data-i18n>פרופיל</h3>
+        <label class="set-field" for="set-name">
+          <span class="set-label" data-i18n>איך הסוכנים קוראים לך</span>
+          <input id="set-name" type="text" maxlength="40" dir="auto" autocomplete="off" placeholder="רון" data-i18n-attr="placeholder">
+        </label>
+        <div class="set-row">
+          <div class="set-text">
+            <b data-i18n>הפרופיל וההיכרות</b>
+            <span data-i18n>מי אתה, העסק, תיק העבודות והמטרות. כל הסוכנים קוראים את זה לפני כל תשובה.</span>
+          </div>
+          <button id="settings-profile" class="tool" type="button" data-i18n>פתח</button>
+        </div>
+      </section>
+      <section>
+        <h3 data-i18n>שפה</h3>
+        <div class="set-row">
+          <div class="set-text">
+            <b data-i18n>שפת האתר</b>
+            <span data-i18n>תפריטים, כפתורים והודעות המערכת</span>
+          </div>
+          <div class="seg" role="radiogroup" data-key="ui_language" aria-label="שפת האתר" data-i18n-attr="aria-label">
+            <button type="button" role="radio" data-value="he" lang="he">עברית</button>
+            <button type="button" role="radio" data-value="en" lang="en">English</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div class="set-text">
+            <b data-i18n>שפת התשובות</b>
+            <span data-i18n>הסוכנים עונים לך בשפה הזו. ביניהם הם מדברים באנגלית.</span>
+          </div>
+          <div class="seg" role="radiogroup" data-key="answer_language" aria-label="שפת התשובות" data-i18n-attr="aria-label">
+            <button type="button" role="radio" data-value="he" lang="he">עברית</button>
+            <button type="button" role="radio" data-value="en" lang="en">English</button>
+          </div>
+        </div>
+      </section>
+      <section>
+        <div class="set-head">
+          <h3 data-i18n>חיבורים</h3>
+          <button id="connectors-refresh" class="tool" type="button" data-i18n>בדוק שוב</button>
+        </div>
+        <p class="set-intro" data-i18n>אפליקציות שמחוברות לחשבון Claude שלך. בחר לכל אחת אילו סוכנים יכולים להשתמש בה. הם קוראים לבד, וכל שליחה, יצירה או עריכה מחכה לאישור שלך. מחיקה ושיתוף לא אפשריים בכלל.</p>
+        <div id="connectors" class="connectors" aria-live="polite"></div>
+        <p id="connectors-time" class="muted small-text"></p>
+      </section>
+      <p class="muted small-text" data-i18n>ההגדרות משותפות לכל המכשירים.</p>
+      <p id="settings-status" class="settings-status" role="status"></p>
+    </div>
+  </div>
+
+  <div id="login-panel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="כניסה" data-i18n-attr="aria-label">
     <form id="login-form" class="panel login">
       <svg class="brand-mark big" viewBox="0 0 32 32" aria-hidden="true">
         <circle cx="16" cy="16" r="4.5"/><circle cx="16" cy="4.5" r="2.4"/><circle cx="26.5" cy="11" r="2.4"/>
         <circle cx="23" cy="25" r="2.4"/><circle cx="9" cy="25" r="2.4"/><circle cx="5.5" cy="11" r="2.4"/>
       </svg>
-      <h2>כניסה למערכת הסוכנים</h2>
-      <input id="password" type="password" autocomplete="current-password" placeholder="סיסמה" dir="ltr" required>
-      <button type="submit" class="primary">היכנס</button>
+      <h2 data-i18n>כניסה למערכת הסוכנים</h2>
+      <input id="password" type="password" autocomplete="current-password" placeholder="סיסמה" dir="ltr" required data-i18n-attr="placeholder">
+      <button type="submit" class="primary" data-i18n>היכנס</button>
       <p id="login-error" class="login-error" role="alert"></p>
     </form>
   </div>
 
   <div id="agent-card" class="agent-card hidden" role="tooltip"></div>
+  <div id="drop-hint" class="drop-hint hidden"><div data-i18n>שחרר כדי לצרף את הקובץ</div></div>
+  <div id="onboarding" class="overlay onboarding hidden" role="dialog" aria-modal="true" aria-label="היכרות" data-i18n-attr="aria-label"></div>
 
+  <script src="i18n.js"></script>
   <script src="markdown.js"></script>
+  <script src="onboarding.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

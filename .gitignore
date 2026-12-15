@@ -9,3 +9,6 @@ runner/queue/
 runner/results/
 runner/heartbeat.txt
 .env*
+backups/
+runtime/
+*.pdf

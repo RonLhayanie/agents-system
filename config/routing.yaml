@@ -55,6 +55,10 @@ task_types:
     description: "QA agent reviews screenshots and results, writes the report"
     model: claude-opus
     fallback: claude-opus-via-agy
+  assist:
+    description: "Everyday tasks in Ron's apps: email, calendar, files (the secretary)"
+    model: claude-sonnet
+    fallback: claude-sonnet-via-agy
   classify:
     description: "Internal routing and formatting steps"
     model: gemini-fast
@@ -62,6 +66,7 @@ task_types:
 
 agents:                               # each agent's default task type
   manager: classify
+  secretary: assist
   strategist: strategy
   critic: critique
   researcher: research

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from engine import memory
+from engine import actions, connectors, memory, settings
 
 ROOT = Path(__file__).resolve().parent.parent
 AGENTS_DIR = ROOT / "agents"
@@ -32,6 +32,8 @@ Reply in exactly two blocks:
 <answer>
 Your answer to Ron, in natural fluent Hebrew. Short and direct.
 Code, commands, file names and technical terms stay in English.
+A long answer (more than about 8 lines) opens with one paragraph that is the bottom line, then short
+sections with ### headings. Comparisons go in a table. A short answer is just the answer, no headings.
 </answer>
 <memory>
 A JSON object, in English, with these keys (use empty lists / null when nothing applies):
@@ -41,6 +43,10 @@ A JSON object, in English, with these keys (use empty lists / null when nothing 
   "decisions":  list of one-line strings. Only decisions Ron actually made, not your advice.
   "lessons":    list of one-line, general rules for yourself. Only when Ron corrected you or told you how
                 he wants something done. Write the rule, not the story.
+  "profile_facts": list of one-line facts, written in Hebrew, about Ron's work and life that belong in his profile and
+                are NOT already in "About Ron": a new client, a project he finished, a price he now charges,
+                a new goal or skill. Only facts Ron stated himself, never your advice. Usually empty.
+                Ron approves each one with a button before it is added.
   "assessment": null, or when you evaluated an idea or plan:
                 {"verdict": "go" | "conditional" | "no_go" | "holds" | "holds_with_fixes" | "does_not_hold",
                  "score": number or null, "key_risks": ["short english phrase", ...]}
@@ -78,6 +84,8 @@ class AgentReply:
     saved_decisions: list = field(default_factory=list)
     saved_lessons: list = field(default_factory=list)
     warning: str = ""
+    profile_facts: list = field(default_factory=list)
+    proposed_actions: list = field(default_factory=list)
     attempts: list = field(default_factory=list)
 
 
@@ -132,7 +140,7 @@ class Agent:
             f"## Your knowledge library\n{self.knowledge()}",
             f"## About Ron\n{memory.profile()}",
             f"## Recent decisions\n{memory.decisions()}",
-        ]
+        ] + [note for note in (connectors.prompt_note(self.name), settings.language_note()) if note]
 
     # ---------- answering Ron ----------
 
@@ -162,7 +170,8 @@ class Agent:
         """on_answer_text(text) receives the Hebrew answer as it is being written (Claude models only)."""
         prompt = self.build_prompt(message, history, extra_context, consult_agents)
         on_delta = _answer_stream(on_answer_text) if on_answer_text else None
-        result = self.router.run(self.task_type, prompt, model=model, on_delta=on_delta)
+        result = self.router.run(self.task_type, prompt, model=model, on_delta=on_delta,
+                                 extra_tools=connectors.tools_for(self.name))
         duration = sum(a.duration for a in result.attempts)
         if not result.ok:
             return AgentReply(False, "", "", result.fallback_used, duration, attempts=result.attempts)
@@ -174,6 +183,9 @@ class Agent:
         if data is None:
             return reply
         reply.data = data
+        reply.profile_facts = [f.strip() for f in _list(data.get("profile_facts"))
+                               if isinstance(f, str) and f.strip() and len(f) <= 300][:3]
+        reply.proposed_actions = actions.clean(self.name, data.get("actions"))
         assessment = data.get("assessment")
         reply.assessment = assessment if isinstance(assessment, dict) else None
         if consult_agents:
@@ -218,7 +230,8 @@ class Agent:
             CONSULT_PROTOCOL,
             f"## Question from the {asked_by} agent\n{question}",
         ]
-        result = self.router.run(self.task_type, "\n\n".join(sections), model=model)
+        result = self.router.run(self.task_type, "\n\n".join(sections), model=model,
+                                 extra_tools=connectors.tools_for(self.name))
         duration = sum(a.duration for a in result.attempts)
         return AgentReply(result.ok, result.text, result.model_key, result.fallback_used, duration,
                           attempts=result.attempts)

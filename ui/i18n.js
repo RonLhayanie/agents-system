@@ -1,0 +1,441 @@
+// Interface language. The Hebrew text is the key: t("עובד") returns it as is in Hebrew, or its English
+// translation. {name}-style placeholders are filled from vars. Static HTML is marked with data-i18n
+// (its text) and data-i18n-attr="aria-label,title,..." (attributes); apply() translates both.
+// The chosen language comes from the server settings; it is remembered here only to avoid a flash
+// of the wrong language while the page loads.
+
+(function () {
+  "use strict";
+
+  const STORE_KEY = "agents.lang";
+
+  const EN = {
+    // agents
+    "מנהל": "Manager",
+    "המנהל": "The manager",
+    "יועץ עסקי": "Business advisor",
+    "מבקר": "Critic",
+    "חוקר": "Researcher",
+    "בונה": "Builder",
+    "בודק QA": "QA tester",
+    "מקבל כל הודעה ומעביר לסוכן הנכון": "Takes every message and passes it to the right agent",
+    "תמחור, אסטרטגיה והחלטות עסקיות": "Pricing, strategy and business decisions",
+    "בודק טיוטות ומוצא חורים לפני שהן מגיעות אליך": "Reviews drafts and finds the holes before they reach you",
+    "מחפש ברשת ומביא מידע עדכני עם מקורות": "Searches the web and brings current information with sources",
+    "כותב קוד בפרויקטים, פותח PR ומחכה לאישור שלך": "Writes code in your projects, opens a PR and waits for your approval",
+    "מריץ בדיקות על האפליקציה ומחזיר דוח באגים": "Tests the app and returns a bug report",
+
+    // starters
+    "כמה לגבות על אתר תדמית לעסק קטן?": "How much should I charge for a small business website?",
+    "מה הכי כדאי לי לעשות השבוע?": "What should I focus on this week?",
+    "תתקוף את הרעיון העסקי שלי": "Attack my business idea",
+    "מה החור הכי גדול בתוכנית?": "What is the biggest hole in the plan?",
+    "מי המתחרים של מערכת סוכנים לעסקים בישראל?": "Who competes with an agent system for businesses in Israel?",
+    "כמה עולה בוט AI לעסק קטן בישראל?": "What does an AI bot cost a small business in Israel?",
+    "מה הדבר הכי שבור בקוד עכשיו?": "What is the most broken thing in the code right now?",
+    "איך היית בונה את הפיצ'ר הבא?": "How would you build the next feature?",
+    "תריץ בדיקת QA על האפליקציה": "Run a QA check on the app",
+    "מה הבאג הכי חמור שמצאת?": "What is the worst bug you found?",
+    "מה הכי כדאי לשפר קודם?": "What should be improved first?",
+    "מה השתנה בשינוי האחרון?": "What changed in the last change?",
+    "תבדוק את אפליקציית המאמן": "Check the coach app",
+    "כמה לגבות על אתר תדמית?": "How much for a business website?",
+    "מי המתחרים שלי?": "Who are my competitors?",
+    "תחקור מי המתחרים של מערכת סוכנים לעסקים בישראל": "Research who competes with an agent system for businesses in Israel",
+
+    // steps
+    "ניתוב": "routing",
+    "תשובה ישירה": "direct answer",
+    "שיחה ישירה": "direct conversation",
+    "מבין מה ביקשת": "understanding the request",
+    "כותב טיוטה": "writing a draft",
+    "משלב את הקלט": "combining the input",
+    "ביקורת": "review",
+    "מתקן אחרי ביקורת": "revising after review",
+    "סיור באפליקציה": "exploring the app",
+    "כתיבת תרחישים": "writing scenarios",
+    "הרצת תרחישים": "running scenarios",
+    "הכנת בראנץ'": "preparing a branch",
+    "כתיבת קוד": "writing code",
+    "בדיקת השינויים": "checking the changes",
+    "commit ו-push": "commit and push",
+    "preview ב-Vercel": "Vercel preview",
+    "בדיקת QA": "QA check",
+    "עונה ל{name}": "answering the {name}",
+
+    // map and hover card
+    "המנהל, חזרה לשיחה עם הצוות": "Manager, back to the team conversation",
+    "דבר עם {name}": "Talk to the {name}",
+    "עובד עכשיו": "Working now",
+    "יש תשובה חדשה": "Has a new answer",
+    "פנוי": "Free",
+    "אתה מדבר איתו עכשיו": "You are talking to it now",
+    "לחץ שוב כדי לחזור לצוות": "Tap again to go back to the team",
+    "לחץ כדי לחזור לשיחה עם הצוות": "Click to go back to the team conversation",
+    "לחץ שוב כדי לדבר איתו": "Tap again to talk to it",
+    "לחץ כדי לדבר איתו ישירות": "Click to talk to it directly",
+    "מפת הסוכנים. לחץ על סוכן כדי לדבר איתו ישירות": "Agent map. Click an agent to talk to it directly",
+    "לחץ על סוכן כדי לדבר איתו ישירות": "Click an agent to talk to it directly",
+
+    // chat header and composer
+    "הצוות": "Team",
+    "שיחה ישירה. ": "Direct conversation. ",
+    "המנהל מעביר כל הודעה לסוכן הנכון": "The manager passes every message to the right agent",
+    "חזרה לצוות": "Back to the team",
+    "כתוב ל{name}...": "Message the {name}...",
+    "כתוב לצוות...": "Message the team...",
+    "מה לעשות ב{name}?": "What should we do in {name}?",
+    "עובד על": "Working on",
+    "לשיחה הכללית": "To the general conversation",
+    "מודל": "Model",
+    "אוטומטי": "Automatic",
+    "צרף קובץ": "Attach a file",
+    "צרף קובץ (PDF, DOCX, טקסט, קוד)": "Attach a file (PDF, DOCX, text, code)",
+    "שלח": "Send",
+    "שחרר כדי לצרף את הקובץ": "Drop to attach the file",
+    "עובד": "Working",
+    "אין חיבור למחשב. מנסה להתחבר מחדש...": "No connection to the computer. Reconnecting...",
+
+    // messages
+    "הועתק": "Copied",
+    "העתק": "Copy",
+    "מתייעץ": "consulting",
+    "בודק את הטיוטה": "reviewing the draft",
+    "המנהל קורא את ההודעה": "The manager is reading the message",
+    "{name} קורא את ההודעה": "The {name} is reading the message",
+    "טיוטה, המבקר בודק": "Draft, the critic is reviewing",
+    "טיוטה, מתייעץ עם {name}": "Draft, consulting the {name}",
+    "שגיאה": "Error",
+    "שגיאה: ": "Error: ",
+    "אתה": "You",
+    "{n} תווים": "{n} characters",
+    "רעיון נשמר: ": "Idea saved: ",
+    "החלטה: ": "Decision: ",
+    "לקח: ": "Lesson: ",
+    "לקח נשמר: ": "Lesson saved: ",
+    "להוסיף לפרופיל שלך?": "Add to your profile?",
+    "הוסף": "Add",
+    "נוסף": "Added",
+    "כבר קיים": "Already there",
+    "נכשל, נסה שוב": "Failed, try again",
+    "ההודעה לא נשלחה: ": "The message was not sent: ",
+    "ההודעה לא נשלחה": "The message was not sent",
+    "המערכת עדיין עובדת על ההודעה הקודמת.": "The system is still working on the previous message.",
+    "הקבצים המצורפים פגו (השרת הופעל מחדש). צרף אותם שוב.": "The attached files expired (the server restarted). Attach them again.",
+    "הפרופיל נשמר. מעכשיו כל הסוכנים קוראים אותו לפני כל תשובה.": "Profile saved. From now on every agent reads it before answering.",
+
+    // attachments
+    "הסר את {name}": "Remove {name}",
+    "קורא...": "Reading...",
+    ", נחתך": ", cut",
+    "גדול מ-6MB": "Over 6MB",
+    "לא נקרא": "Could not read",
+
+    // approval
+    "ממתין לאישור שלך: מיזוג ל-main יעלה את {name} לפרודקשן.": "Waiting for your approval: merging to main puts {name} in production.",
+    "ההחלטה על השינוי הזה כבר התקבלה.": "This change was already decided.",
+    "אשר והעלה לפרודקשן": "Approve and ship",
+    "דחה": "Reject",
+    "מבצע...": "Working...",
+    "לא בוצע: ": "Not done: ",
+    "בטוח? לחץ שוב לאישור": "Sure? Click again to approve",
+    "לחץ שוב לדחייה": "Click again to reject",
+
+    // empty states
+    "על מה עובדים?": "What are we working on?",
+    "שאלה, רעיון לעסק, מחקר, או שינוי באחד הפרויקטים. המנהל יעביר לסוכן הנכון.": "A question, a business idea, research, or a change in one of the projects. The manager passes it to the right agent.",
+    "עובדים על {name}": "Working on {name}",
+    "כל מה שתכתוב כאן נוגע לפרויקט הזה. בקשה לשנות משהו עוברת לבונה, ושום דבר לא עולה לפרודקשן בלי האישור שלך.": "Everything you write here is about this project. A request to change something goes to the builder, and nothing reaches production without your approval.",
+    "שיחה ישירה עם {name}": "Direct conversation with the {name}",
+    "השיחה הזאת נוגעת ל{name}.": "This conversation is about {name}.",
+    "ההודעות הולכות ישר אליו, והמנהל מקבל סיכום קצר של מה שתסכמו.": "Messages go straight to it, and the manager gets a short note of what you agree on.",
+    "שאלה מקבלת תשובה. בקשה לשנות קוד פותחת PR, ושום דבר לא עולה בלי האישור שלך.": "A question gets an answer. A request to change code opens a PR, and nothing ships without your approval.",
+
+    // projects rail
+    "מערכת הסוכנים": "Agent System",
+    "סוכנים": "Agents",
+    "שיחה כללית": "General conversation",
+    "שאלות, רעיונות ומחקר": "Questions, ideas and research",
+    "פרויקטים בניהול": "Managed projects",
+    "פרויקטים": "Projects",
+    "בחר פרויקט כדי לעבוד עליו. כל פרויקט מקבל שיחה משלו, ושינוי שתבקש שם יעבור לבונה.": "Pick a project to work on it. Each project has its own conversation, and changes you ask for there go to the builder.",
+    "ממתין לאישור שלך": "Waiting for your approval",
+    "השינוי האחרון עלה": "The last change shipped",
+    "השינוי האחרון נדחה": "The last change was rejected",
+    "הניסיון האחרון נכשל": "The last attempt failed",
+    "אין פרויקטים. מוסיפים אותם ב-config/projects.yaml.": "No projects. Add them in config/projects.yaml.",
+    "בעבודה": "In progress",
+    "אין עדיין שינויים מהבונה": "No changes from the builder yet",
+    "האתר": "Site",
+
+    // team panel and tabs
+    "סגור": "Close",
+    "מה קורה עכשיו": "What is happening now",
+    "הצוות ממתין להודעה הבאה.": "The team is waiting for the next message.",
+    "שיחה": "Chat",
+    "מסכים": "Screens",
+
+    // menu
+    "עוד": "More",
+    "עוד אפשרויות": "More options",
+    "הגדרות": "Settings",
+    "הפרופיל שלי": "My profile",
+    "מכסה": "Usage",
+    "תיקיית הזיכרון": "Memory folder",
+    "גודל טקסט": "Text size",
+    "הקטן טקסט": "Smaller text",
+    "הקטן טקסט (Ctrl -)": "Smaller text (Ctrl -)",
+    "הגדל טקסט": "Larger text",
+    "הגדל טקסט (Ctrl +)": "Larger text (Ctrl +)",
+
+    // settings
+    "פרופיל": "Profile",
+    "איך הסוכנים קוראים לך": "What the agents call you",
+    "רון": "Ron",
+    "הפרופיל וההיכרות": "Profile and onboarding",
+    "מי אתה, העסק, תיק העבודות והמטרות. כל הסוכנים קוראים את זה לפני כל תשובה.": "Who you are, your business, portfolio and goals. Every agent reads it before answering.",
+    "פתח": "Open",
+    "שפה": "Language",
+    "שפת האתר": "Interface language",
+    "תפריטים, כפתורים והודעות המערכת": "Menus, buttons and system messages",
+    "שפת התשובות": "Answer language",
+    "הסוכנים עונים לך בשפה הזו. ביניהם הם מדברים באנגלית.": "The agents answer you in this language. Between themselves they speak English.",
+    "ההגדרות משותפות לכל המכשירים.": "Settings are shared by all your devices.",
+    "שומר...": "Saving...",
+    "נשמר": "Saved",
+    "השמירה נכשלה: ": "Saving failed: ",
+    "חיבורים": "Connections",
+    "בדוק שוב": "Check again",
+    "אפליקציות שמחוברות לחשבון Claude שלך. בחר לכל אחת אילו סוכנים יכולים לקרוא ממנה. הסוכנים רק קוראים: הם לא שולחים, לא עורכים ולא מוחקים.": "Apps connected to your Claude account. For each one, choose which agents may read from it. Agents only read: they don't send, edit or delete.",
+    "מחובר": "Connected",
+    "צריך להתחבר ב-claude.ai": "Sign in on claude.ai",
+    "לא מחובר": "Not connected",
+    "עוד לא זמין לסוכנים": "Not available to agents yet",
+    "סוכנים שיכולים לקרוא מ-{name}": "Agents that can read {name}",
+    "עוד לא נבדק אילו אפליקציות מחוברות.": "Connected apps were not checked yet.",
+    "בודק... (עד דקה)": "Checking... (up to a minute)",
+    "הבדיקה נכשלה: ": "The check failed: ",
+    "רעיון": "an idea",
+    "{n} רעיונות": "{n} ideas",
+    "החלטה": "a decision",
+    "{n} החלטות": "{n} decisions",
+    "לקח": "a lesson",
+    "{n} לקחים": "{n} lessons",
+    "נשמר בזיכרון: ": "Saved to memory: ",
+    "שיחות קודמות": "Earlier conversations",
+    "אתמול": "Yesterday",
+    "שיחה בלי כותרת": "Untitled conversation",
+    "מחק את השיחה": "Delete conversation",
+    "למחוק?": "Delete?",
+    "רגע, הצוות עוד עונה.": "The team is still answering.",
+    "השיחה לא נמצאה.": "Conversation not found.",
+    "שיחה חדשה": "New chat",
+    "רגע, הצוות עוד עונה. אפשר להתחיל שיחה חדשה כשהתשובה תסתיים.": "The team is still answering. Start a new conversation when it finishes.",
+    "הצג פרטים": "Show details",
+    "פתח ב-Gmail": "Open in Gmail",
+    "פתח ביומן": "Open in Calendar",
+    "פתח בדרייב": "Open in Drive",
+    "פתח את המסמך": "Open document",
+    "פתח את הגיליון": "Open spreadsheet",
+    "פתח את המצגת": "Open presentation",
+    "פתח בספוטיפיי": "Open in Spotify",
+    "עוזר אישי": "Assistant",
+    "מיילים, יומן וקבצים. מכין פעולות לאישור שלך": "Email, calendar and files. Prepares actions for your approval",
+    "מה יש לי ביומן השבוע?": "What's on my calendar this week?",
+    "יש מיילים שמחכים לתשובה ממני?": "Any emails waiting for my reply?",
+    "אל": "To",
+    "עותק": "Cc",
+    "נושא": "Subject",
+    "תוכן": "Content",
+    "מייל": "Email",
+    "טיוטה": "Draft",
+    "שינויים": "Changes",
+    "כותרת": "Title",
+    "התחלה": "Start",
+    "סיום": "End",
+    "משתתפים": "Attendees",
+    "מיקום": "Location",
+    "תיאור": "Description",
+    "אירוע": "Event",
+    "תשובה": "Response",
+    "תיקייה": "Folder",
+    "קובץ": "File",
+    "שם חדש": "New name",
+    "מסמך": "Document",
+    "גיליון": "Spreadsheet",
+    "טווח": "Range",
+    "ערכים": "Values",
+    "שורות": "Rows",
+    "מצגת": "Presentation",
+    "פריטים": "Items",
+    "יומן פעולות": "Action log",
+    "כל מה שהמערכת עשתה מחוץ לשיחה: פעולות שסוכנים הציעו, מה אישרת ומה ביטלת, התוצאות, שינויי הרשאות ואישורי Builder.": "Everything the system did outside the chat: actions agents proposed, what you approved or cancelled, the results, access changes and Builder approvals.",
+    "בוצע": "Done",
+    "לא בוצע": "Not done",
+    "לא ברור אם בוצע": "Unclear if it ran",
+    "בוטל": "Cancelled",
+    "פג תוקף": "Expired",
+    "בטל": "Cancel",
+    "אשר ובצע": "Approve and run",
+    "בטוח? לחץ שוב לביצוע": "Sure? Tap again to run",
+    "סוכן הציע": "Agent proposed",
+    "אישרת": "You approved",
+    "ביטלת": "You cancelled",
+    "נתת גישה": "You gave access",
+    "הסרת גישה": "You removed access",
+    "אישרת מיזוג של Builder": "You approved a Builder merge",
+    "דחית שינוי של Builder": "You rejected a Builder change",
+    "עוד אין פעולות.": "No actions yet.",
+    "אפליקציות שמחוברות לחשבון Claude שלך. בחר לכל אחת אילו סוכנים יכולים להשתמש בה. הם קוראים לבד, וכל שליחה, יצירה או עריכה מחכה לאישור שלך. מחיקה ושיתוף לא אפשריים בכלל.": "Apps connected to your Claude account. For each one, choose which agents may use it. They read on their own; every send, create or edit waits for your approval. Deleting and sharing are not possible at all.",
+    "סוכנים שיכולים להשתמש ב-{name}": "Agents that can use {name}",
+
+    // usage
+    "רענן": "Refresh",
+    "אין דרך רשמית לקרוא את האחוזים של המנוי מתוך תוכנה. כאן רואים כמה המערכת עצמה השתמשה, והכפתור פותח את העמוד הרשמי עם האחוזים.": "There is no official way for software to read your plan's usage percentages. Here you see how much the system itself used, and the button opens the official page with the percentages.",
+    "פתח את עמוד השימוש של Claude": "Open Claude's usage page",
+    "Opus דרך Google": "Opus via Google",
+    "Sonnet דרך Google": "Sonnet via Google",
+    "המערכת עוד לא השתמשה במודלים.": "The system has not used any models yet.",
+    "קריאות ב-5 שעות": "Calls in 5 hours",
+    "קריאות בשבוע": "Calls this week",
+    "זמן בשבוע": "Time this week",
+    "טוען...": "Loading...",
+    "פגיעה אחרונה במכסה: ": "Last limit hit: ",
+    "נבדק: ": "Checked: ",
+
+    // login
+    "כניסה": "Sign in",
+    "כניסה למערכת הסוכנים": "Sign in to the agent system",
+    "סיסמה": "Password",
+    "היכנס": "Sign in",
+    "סיסמה שגויה": "Wrong password",
+    "יותר מדי ניסיונות, חכה 10 דקות": "Too many attempts, wait 10 minutes",
+    "עוד לא הוגדרה סיסמה במחשב": "No password has been set on the computer yet",
+    "הכניסה נכשלה": "Sign-in failed",
+
+    // onboarding
+    "היכרות": "Onboarding",
+    "בוא נכיר": "Let's get to know you",
+    "כמה דקות עכשיו, וכל סוכן יכיר אותך מהתשובה הראשונה": "A few minutes now, and every agent knows you from the first answer",
+    "אחר כך": "Later",
+    "מי אתה": "Who you are",
+    "הבסיס. ככה כל סוכן יודע עם מי הוא מדבר.": "The basics, so every agent knows who it is talking to.",
+    "שם": "Name",
+    "מה אתה עושה": "What you do",
+    "תפקיד, תחום, כמה זמן אתה בזה": "Role, field, how long you have been doing it",
+    "איפה אתה גר ועובד": "Where you live and work",
+    "לימודים והכשרות": "Education and training",
+    "העסק והתחום": "Business and field",
+    "מה אתה מוכר ולמי. מזה היועץ העסקי מתחיל.": "What you sell and to whom. This is where the business advisor starts.",
+    "מה אתה מוכר": "What you sell",
+    "שירותים ומוצרים, במילים שלך": "Services and products, in your own words",
+    "מי הלקוחות שלך": "Who your customers are",
+    "במה אתה הכי חזק": "What you are strongest at",
+    "כמה אתה גובה בדרך כלל": "What you usually charge",
+    "לפי סוג עבודה, גם אם זה עוד לא קבוע": "By type of work, even if it is not fixed yet",
+    "כלים וטכנולוגיות שאתה עובד איתם": "Tools and technologies you work with",
+    "תיק עבודות": "Portfolio",
+    "מה כבר עשית. בלי זה הסוכנים לא יודעים על מה לבנות.": "What you have already done. Without it the agents have nothing to build on.",
+    "קישור לאתר תיק העבודות": "Link to your portfolio site",
+    "קורות חיים או תיק עבודות כקובץ": "CV or portfolio as a file",
+    "PDF, DOCX או TXT. המערכת קוראת את הטקסט ומוציאה ממנו את הפרויקטים.": "PDF, DOCX or TXT. The system reads the text and pulls out the projects.",
+    "מטרות": "Goals",
+    "לאן אתה רוצה להגיע. ככה העצות מכוונות למטרה ולא כלליות.": "Where you want to get to, so the advice aims at it instead of being generic.",
+    "בשלושת החודשים הקרובים": "In the next three months",
+    "בשנה הקרובה": "In the next year",
+    "בטווח הארוך": "In the long run",
+    "איך לעבוד איתך": "How to work with you",
+    "איך אתה רוצה שידברו איתך.": "How you want to be spoken to.",
+    "איך לדבר איתך": "How to talk to you",
+    "למשל: ישיר, קצר, בלי חנופה": "For example: direct, short, no flattery",
+    "מה מעצבן אותך בתשובות": "What annoys you in answers",
+    "מה אתה רוצה לקבל": "What you want to get",
+    "למשל: תוכנית לפני קוד, קוד מלא ולא קטעים": "For example: a plan before code, full code instead of snippets",
+    "שם הפרויקט": "Project name",
+    "מה בנית": "What you built",
+    "קישור": "Link",
+    "לקוח": "Client",
+    "מחיר": "Price",
+    "תוצאה": "Result",
+    "מה זה נתן ללקוח, מה למדת": "What it gave the client, what you learned",
+    "נקרא: {name} ({n} תווים)": "Read: {name} ({n} characters)",
+    "הקובץ גדול מ-6MB.": "The file is over 6MB.",
+    "קורא את {name}...": "Reading {name}...",
+    ", נחתך לחלק הראשון": ", cut to the first part",
+    "ההעלאה נכשלה: ": "Upload failed: ",
+    "לא הצלחתי לקרוא את הקובץ.": "Could not read the file.",
+    "בחר קובץ": "Choose a file",
+    "פרויקט {n}": "Project {n}",
+    "הסר": "Remove",
+    "+ הוסף פרויקט": "+ Add a project",
+    "כל פרויקט שעשית: אתרים, בוטים, אפליקציות, גם של לימודים. אם יש לך אתר תיק עבודות או קובץ, אפשר להוסיף כאן רק מה שחסר שם.": "Every project you have done: sites, bots, apps, school projects too. If you have a portfolio site or file, add here only what is missing there.",
+    "סיכום": "Summary",
+    "עוד משהו שכדאי שנדע": "Anything else we should know",
+    "הקודם": "Back",
+    "שלב {n} מתוך {total}": "Step {n} of {total}",
+    "לסיכום": "To summary",
+    "הבא": "Next",
+    "הפרופיל שלך": "Your profile",
+    "המנהל מסדר את מה שכתבת לפרופיל אחד. כל הסוכנים יקראו אותו לפני כל תשובה.": "The manager turns what you wrote into one profile. Every agent will read it before answering.",
+    "בונה את הפרופיל. זה לוקח בערך דקה, כולל קריאה של אתר תיק העבודות.": "Building the profile. It takes about a minute, including reading your portfolio site.",
+    "הבנייה נכשלה: ": "Building failed: ",
+    "אפשר לערוך את הפרופיל הקיים ידנית, או לנסות שוב.": "You can edit the current profile by hand, or try again.",
+    "קראתי גם את {url}.": "I also read {url}.",
+    "לא הצלחתי לקרוא את {url}, אז הוא לא נכלל.": "I could not read {url}, so it is not included.",
+    "עבור על זה ותתקן מה שלא מדויק. שום דבר לא נשמר עד שתלחץ שמור.": "Go over it and fix anything that is off. Nothing is saved until you press save.",
+    "תצוגה": "Preview",
+    "עריכה": "Edit",
+    "שמור את הפרופיל": "Save the profile",
+    "חזרה לטופס": "Back to the form",
+    "זה הפרופיל שכל הסוכנים קוראים. אפשר לערוך אותו כאן, או לעבור שוב על ההיכרות.": "This is the profile every agent reads. Edit it here, or go through onboarding again.",
+    "לטופס ההיכרות": "To the onboarding form",
+  };
+
+  let lang = "he";
+
+  function t(text, vars) {
+    let out = lang === "en" && Object.prototype.hasOwnProperty.call(EN, text) ? EN[text] : text;
+    if (vars && typeof vars === "object") {
+      out = out.replace(/\{(\w+)\}/g, (m, key) => (vars[key] !== undefined ? String(vars[key]) : m));
+    }
+    return out;
+  }
+
+  function apply(root) {
+    (root || document).querySelectorAll("[data-i18n]").forEach((node) => {
+      if (node.dataset.he === undefined) node.dataset.he = node.textContent;
+      node.textContent = t(node.dataset.he);
+    });
+    (root || document).querySelectorAll("[data-i18n-attr]").forEach((node) => {
+      node.dataset.i18nAttr.split(",").forEach((attr) => {
+        const keep = "he" + attr.replace(/(^|-)(\w)/g, (m, d, c) => c.toUpperCase());
+        if (node.dataset[keep] === undefined) node.dataset[keep] = node.getAttribute(attr) || "";
+        node.setAttribute(attr, t(node.dataset[keep]));
+      });
+    });
+  }
+
+  function setLang(next) {
+    lang = next === "en" ? "en" : "he";
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
+    apply(document);
+  }
+
+  function remember(next) {
+    try { localStorage.setItem(STORE_KEY, next === "en" ? "en" : "he"); } catch (e) { /* not kept */ }
+  }
+
+  let stored = "he";
+  try { stored = localStorage.getItem(STORE_KEY) || "he"; } catch (e) { /* default */ }
+  setLang(stored);
+
+  window.I18n = {
+    t: t,
+    apply: apply,
+    setLang: setLang,
+    remember: remember,
+    get lang() { return lang; },
+    keys: () => Object.keys(EN),
+  };
+})();

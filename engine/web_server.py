@@ -13,8 +13,20 @@ Endpoints:
     GET  /api/state
     GET  /api/history
     GET  /api/quota
-    POST /api/send            {"text": "...", "target": "...", "model": "..."}
+    GET  /api/settings        interface language, answer language, display name
+    POST /api/settings        change any of them (shared by every device)
+    GET  /api/connectors      connected apps and which agents may read them
+    POST /api/connectors/refresh | grant {"name", "agent", "allowed"}
+    GET  /api/actions         the action log (proposals, approvals, results, grants, builder decisions)
+    POST /api/conversation/new {"thread", "target"}: keep this conversation in the list and start a new one
+    GET  /api/conversations?thread=&target=   earlier conversations of one place
+    POST /api/conversations/open | delete {"id"}
+    POST /api/actions/decide  {"id", "approve"}: Ron's Approve / Cancel on an action an agent proposed
+    POST /api/upload          {"name": "...", "data": "<base64>"} -> {"id", "name", "chars"}
+    POST /api/send            {"text": "...", "target": "...", "model": "...", "attachments": ["<upload id>"]}
     POST /api/decide          {"job_id": "...", "approve": true|false}  (builder approval)
+    GET  /api/profile         the owner profile and onboarding answers
+    POST /api/profile/<action> answers | document | compose | save | add | skip
     GET  /api/events          Server-Sent Events stream of engine events
 """
 
@@ -33,6 +45,8 @@ from urllib.parse import parse_qs, urlparse
 
 import yaml
 
+from engine import settings
+
 ROOT = Path(__file__).resolve().parent.parent
 UI_DIR = ROOT / "ui"
 CONFIG_PATH = ROOT / "config" / "server.yaml"
@@ -44,6 +58,7 @@ COOKIE_NAME = "agents_session"
 SESSION_DAYS = 30
 HEARTBEAT_SECONDS = 15
 MAX_BODY_BYTES = 200_000
+MAX_UPLOAD_BODY_BYTES = 9_000_000  # CV upload, base64
 LOGIN_WINDOW_SECONDS = 600
 LOGIN_MAX_FAILURES = 5
 PBKDF2_ROUNDS = 240_000
@@ -252,13 +267,13 @@ class RequestHandler(BaseHTTPRequestHandler):
         secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
         return f"{COOKIE_NAME}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}"
 
-    def _read_body(self):
+    def _read_body(self, limit=MAX_BODY_BYTES):
         """Always consumes the request body, so a kept-alive connection is never left mid-request."""
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
-        if length > MAX_BODY_BYTES:
+        if length > limit:
             self.close_connection = True
             return None
         raw = self.rfile.read(length) if length > 0 else b""
@@ -277,6 +292,8 @@ class RequestHandler(BaseHTTPRequestHandler):
         path = url.path
         if path == "/api/launch":
             return self._launch(parse_qs(url.query).get("k", [""])[0])
+        if path == "/api/health":  # for supervisor.py; says nothing but "alive"
+            return self._json(200, {"ok": True})
         if path.startswith("/api/"):
             if not self._authed():
                 return self._json(401, {"error": "login required"})
@@ -284,11 +301,26 @@ class RequestHandler(BaseHTTPRequestHandler):
                 state = self.app.backend.state()
                 state["clients"] = self.app.hub.count()
                 return self._json(200, state)
+            if path == "/api/conversations":
+                query = parse_qs(url.query)
+                code, body = self.app.backend.conversations_call("list", {
+                    "thread": query.get("thread", [""])[0], "target": query.get("target", [""])[0]})
+                return self._json(code, body)
             if path == "/api/history":
                 query = parse_qs(url.query)
                 thread = query.get("thread", [""])[0] or None
                 target = query.get("target", [""])[0] or None
                 return self._json(200, {"messages": self.app.backend.messages(thread, target)})
+            if path == "/api/settings":
+                return self._json(200, settings.load())
+            if path == "/api/connectors":
+                code, body = self.app.backend.connectors_call("get", {})
+                return self._json(code, body)
+            if path == "/api/actions":
+                return self._json(200, self.app.backend.action_log())
+            if path == "/api/profile":
+                code, body = self.app.backend.profile_call("get", {})
+                return self._json(code, body)
             if path == "/api/quota":
                 return self._json(200, self.app.backend.quota())
             if path == "/api/events":
@@ -298,7 +330,8 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        data = self._read_body()
+        upload = path in ("/api/profile/document", "/api/upload") and self._authed()
+        data = self._read_body(MAX_UPLOAD_BODY_BYTES if upload else MAX_BODY_BYTES)
         if path == "/api/login":
             return self._login(data)
         if path == "/api/logout":
@@ -310,10 +343,33 @@ class RequestHandler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "bad request"})
         if path == "/api/send":
             project = data.get("project")
+            attachments = data.get("attachments")
             result = self.app.backend.send(str(data.get("text", "")), str(data.get("target", "manager")),
                                            str(data.get("model", "auto")),
-                                           str(project) if isinstance(project, str) and project else None)
+                                           str(project) if isinstance(project, str) and project else None,
+                                           attachments if isinstance(attachments, list) else None)
             return self._json(200, result)
+        if path == "/api/settings":
+            code, body = self.app.backend.save_settings(data)
+            return self._json(code, body)
+        if path.startswith("/api/connectors/"):
+            code, body = self.app.backend.connectors_call(path[len("/api/connectors/"):], data)
+            return self._json(code, body)
+        if path in ("/api/conversations/open", "/api/conversations/delete"):
+            code, body = self.app.backend.conversations_call(path.rsplit("/", 1)[1], data)
+            return self._json(code, body)
+        if path == "/api/conversation/new":
+            code, body = self.app.backend.new_conversation(str(data.get("thread") or ""), str(data.get("target") or ""))
+            return self._json(code, body)
+        if path == "/api/actions/decide":
+            code, body = self.app.backend.action_decide(str(data.get("id", "")), bool(data.get("approve")))
+            return self._json(code, body)
+        if path == "/api/upload":
+            code, body = self.app.backend.upload(str(data.get("name", "")), str(data.get("data", "")))
+            return self._json(code, body)
+        if path.startswith("/api/profile/"):
+            code, body = self.app.backend.profile_call(path[len("/api/profile/"):], data)
+            return self._json(code, body)
         if path == "/api/decide":
             job_id = str(data.get("job_id", ""))
             if not job_id or not isinstance(data.get("approve"), bool):

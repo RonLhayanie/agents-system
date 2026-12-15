@@ -16,10 +16,18 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date
 
+from engine import connectors, settings
 from engine.agent import PRINCIPLES_PATH, Agent
 
 PLAN_HISTORY_TURNS = 3
-LABELS = {"strategist": "יועץ עסקי", "critic": "מבקר", "researcher": "חוקר", "builder": "בונה"}
+LABELS = {"secretary": ("עוזר אישי", "personal assistant"),
+          "strategist": ("יועץ עסקי", "business advisor"), "critic": ("מבקר", "critic"),
+          "researcher": ("חוקר", "researcher"), "builder": ("בונה", "builder")}
+
+
+def _label(name):
+    he, en = LABELS.get(name, (name, name))
+    return settings.tr(he, en)
 SKIP_REVIEW_VERDICTS = {"no_go"}  # a NO-GO is not acted on, so it does not wait for a second Opus pass
 REVIEW_TASKS = {"strategy", "pricing", "plan_build"}
 
@@ -37,12 +45,21 @@ Return ONLY a JSON object, no other text:
   "answer": "<only when mode is direct: your full answer to Ron in natural Hebrew, short and direct; technical terms in English. Otherwise null>"}}
 
 Rules:
+- Ron's own apps come first: anything about his email, calendar, Drive, Docs, Sheets, Slides, Spotify,
+  deployments or databases (reading them, or sending, replying, drafting, scheduling, creating, editing)
+  -> "agent" with an agent that has access to that app (see "has access to" above), preferring the secretary
+  for everyday tasks; the strategist only when the task is a business decision. Never "direct" for these,
+  and never tell Ron it cannot be done: that agent can read the app and prepare the action for his approval.
+  If no agent has access to that app, answer directly that Ron can give an agent access in
+  Settings > Connections.
 - "direct" for greetings, small talk, quick factual questions, definitions, simple lookups.
-  In direct mode you answer Ron yourself in "answer" (follow the principles below).
+  In direct mode you answer Ron yourself in "answer" (follow the principles below). The answer is always in
+  Hebrew, even when the message or the conversation contains English words.
 - "agent" when the message needs an agent's expertise. Pick the single best lead.
   Business ideas, pricing, strategy, prioritization, whether to take a gig -> strategist.
   "Attack / stress-test / find holes in" something -> critic.
   Requests to research or find information, competitors, prices, sources -> researcher.
+  Drafting an email or message for Ron, organizing his day, everyday personal tasks -> secretary.
   Software architecture, planning or writing code -> builder.
   Testing / checking / QA of one of Ron's apps, finding bugs in an app, reviewing how an app looks and works -> qa.
 - "build" when Ron asks to change, fix, add or remove something in one of the managed projects above
@@ -224,7 +241,7 @@ class Orchestrator:
 
         verdict_now = (reply.assessment or {}).get("verdict")
         if review and verdict_now in SKIP_REVIEW_VERDICTS:
-            self._record(steps, Step("critic", "review", "", 0.0, True, "דולג: NO-GO"))
+            self._record(steps, Step("critic", "review", "", 0.0, True, settings.tr("דולג: NO-GO", "skipped: NO-GO")))
             review = False
 
         if review and rounds < self.max_rounds:
@@ -256,7 +273,7 @@ class Orchestrator:
         try:
             from engine.qa.pipeline import QARun, find_app, list_apps
         except ImportError as exc:
-            text = ("סוכן ה-QA צריך את Playwright. תריץ ב-PowerShell:\n\n"
+            text = (settings.tr("סוכן ה-QA צריך את Playwright. תריץ ב-PowerShell:", "The QA agent needs Playwright. Run in PowerShell:") + "\n\n"
                     "```\npython -m pip install playwright\npython -m playwright install chromium\n```\n\n"
                     f"({exc})")
             return TurnResult(True, text, "qa", "", steps, 1)
@@ -265,8 +282,10 @@ class Orchestrator:
         focused = (_managed_projects().get(project) or {}).get("qa_app") if project else None
         app_id = focused if focused in apps else find_app(message, apps)
         if app_id is None:
-            names = ", ".join(str(c.get("name", i)) for i, c in apps.items()) or "(אין עדיין אפליקציות מוגדרות)"
-            return TurnResult(True, f"איזו אפליקציה לבדוק? מוגדרות: {names}", "qa", "", steps, 1)
+            names = ", ".join(str(c.get("name", i)) for i, c in apps.items()) or settings.tr(
+                "(אין עדיין אפליקציות מוגדרות)", "(no apps configured yet)")
+            return TurnResult(True, settings.tr("איזו אפליקציה לבדוק? מוגדרות: ", "Which app should I test? Configured: ") + names,
+                              "qa", "", steps, 1)
 
         refresh = any(w in message for w in ("תרחישים חדשים", "refresh", "מחדש"))
         model_for = {"scenarios": "claude-sonnet", "review": "claude-opus"}
@@ -306,7 +325,8 @@ class Orchestrator:
             job = builder.BuildJob(self.router, project_id, task, on_step=on_stage)
             result = job.run()
         except builder.BuildError as exc:
-            return TurnResult(True, f"## הבונה לא התחיל\n\n{exc}", "builder", "", steps, 1)
+            return TurnResult(True, settings.tr("## הבונה לא התחיל", "## The builder did not start") + f"\n\n{exc}",
+                              "builder", "", steps, 1)
         text = builder.report_text(result, projects[project_id].get("name", project_id))
         approval = None
         if result.ok:
@@ -332,7 +352,7 @@ class Orchestrator:
         if wanted:
             named = parsed.get("project")
             target = named if named in projects else (project if project in projects else None)
-        note = "שינוי בקוד" if target else "שאלה, עונה בעצמו"
+        note = settings.tr("שינוי בקוד", "code change") if target else settings.tr("שאלה, עונה בעצמו", "a question, answering")
         self.on_event(Step("builder", "triage", result.model_key, duration, result.ok, note))
         return target
 
@@ -341,6 +361,10 @@ class Orchestrator:
     def _plan(self, message, history, steps, project=None):
         agent_lines = "\n".join(
             f"- {name}: {agent.definition.splitlines()[0].replace('# Agent:', '').strip()}"
+            + (f" (has access to Ron's {', '.join(connectors.granted(name))}"
+               + (f"; can prepare actions there for Ron's approval: {', '.join(connectors.write_actions(name))}"
+                  if connectors.write_actions(name) else "") + ")"
+               if connectors.granted(name) else "")
             for name, agent in self.agents.items()
         )
         projects = _managed_projects()
@@ -349,8 +373,9 @@ class Orchestrator:
         if project in projects:
             project_lines += (f"\nRon is now inside the conversation of project '{project}'. Requests to change "
                               f"something refer to it: use mode build with project '{project}'.")
-        prompt = PLAN_PROMPT.format(agents=agent_lines, history=_history(history), message=message,
-                                    principles=PRINCIPLES_PATH.read_text(encoding="utf-8"), projects=project_lines)
+        prompt = settings.with_language(PLAN_PROMPT.format(
+            agents=agent_lines, history=_history(history), message=message,
+            principles=PRINCIPLES_PATH.read_text(encoding="utf-8"), projects=project_lines))
         self._starting("manager", "routing")
         result = self.router.run("classify", prompt)
         duration = sum(a.duration for a in result.attempts)
@@ -369,22 +394,29 @@ class Orchestrator:
                 plan = {"mode": "direct", "lead": None, "review": False, "reason": parsed.get("reason", ""),
                         "answer": answer.strip() if isinstance(answer, str) and answer.strip() else None}
 
+        if plan["mode"] == "direct":
+            lead = _app_agent(message, self.agents)
+            if lead:  # the router answered an app request itself; the agent with access must handle it
+                plan = {"mode": "agent", "lead": lead, "review": False, "reason": "about Ron's connected app"}
+
         if plan["mode"] == "build":
-            note = f"שינוי קוד ב{projects[plan['project']].get('name', plan['project'])}: לבונה"
+            project_name = projects[plan["project"]].get("name", plan["project"])
+            note = settings.tr(f"שינוי קוד ב{project_name}: לבונה", f"code change in {project_name}: to the builder")
         elif plan["lead"]:
-            note = f"ניתוב ל{LABELS.get(plan['lead'], plan['lead'])}" + (", עם ביקורת" if plan["review"] else "")
+            note = settings.tr("ניתוב ל", "routed to the ") + _label(plan["lead"]) + (
+                settings.tr(", עם ביקורת", ", with review") if plan["review"] else "")
         else:
-            note = "תשובה ישירה"
+            note = settings.tr("תשובה ישירה", "direct answer")
         self._record(steps, Step("manager", "routing", result.model_key, duration, result.ok, note))
         return plan
 
     def _direct(self, message, history, steps):
-        prompt = DIRECT_PROMPT.format(
+        prompt = settings.with_language(DIRECT_PROMPT.format(
             today=date.today().isoformat(),
             principles=PRINCIPLES_PATH.read_text(encoding="utf-8"),
             history=_history(history),
             message=message,
-        )
+        ))
         self._starting("assistant", "direct answer")
         result = self.router.run("quick_lookup", prompt)
         duration = sum(a.duration for a in result.attempts)
@@ -415,6 +447,33 @@ def _managed_projects():
 def _history(history):
     recent = history[-PLAN_HISTORY_TURNS:]
     return "\n".join(f"Ron: {t['user']}\nAssistant: {t['agent'][:400]}" for t in recent) or "(none)"
+
+
+APP_WORDS = {
+    "Gmail": ("מייל", "אימייל", "דואר", "תיבת", "gmail", "email", "e-mail", "inbox"),
+    "Google Calendar": ("יומן", "פגישה", "פגישות", "אירוע", "לוז", "לו\"ז", "calendar", "meeting"),
+    "Google Drive": ("דרייב", "drive"),
+    "Google Docs": ("גוגל דוקס", "google doc"),
+    "Google Sheets": ("גיליון", "שיטס", "google sheet", "spreadsheet"),
+    "Google Slides": ("מצגת", "slides"),
+    "Spotify": ("ספוטיפיי", "פלייליסט", "spotify", "playlist"),
+    "Vercel": ("ורסל", "vercel", "דיפלוי", "deploy"),
+    "Supabase": ("סופבייס", "supabase"),
+}
+
+
+def _app_agent(message, agents):
+    """The agent to lead a message that is about one of Ron's connected apps, or None.
+    Prefers the secretary (Sonnet, made for these tasks), then an agent that can propose actions there."""
+    text = (message or "").lower()
+    for app, words in APP_WORDS.items():
+        if not any(w in text for w in words):
+            continue
+        holders = [name for name in agents if app in connectors.granted(name)]
+        holders.sort(key=lambda name: (name != "secretary", app not in connectors.write_actions(name)))
+        if holders:
+            return holders[0]
+    return None
 
 
 def _first_json(text):

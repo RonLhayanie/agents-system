@@ -126,7 +126,7 @@ def main():
         width=1320,
         height=860,
         min_size=(960, 620),
-        background_color="#0e1325",
+        background_color="#0c0c0e",
         text_select=True,
     )
     webview.start(_set_window_icon)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from engine import app_backend
+from engine import app_backend, conversations
 from engine.app_backend import MANAGER, Backend
 from engine.orchestrator import TurnResult
 
@@ -66,17 +66,16 @@ class FakeOrchestrator:
         return TurnResult(True, "qa report", "qa", "claude-opus", [], 1)
 
 
-def make_backend():
+def make_backend(store_dir=None):
     events = []
     backend = Backend.__new__(Backend)
     backend.emit = lambda name, payload: events.append((name, payload))
     backend.orchestrator = FakeOrchestrator()
     backend._last_draft = 0.0
-    backend.history = {}
+    backend.store = conversations.Store(store_dir or Path(tempfile.mkdtemp()))
     backend.busy = False
     backend.last_agent = None
     backend._lock = threading.Lock()
-    backend._log = []
     backend._deciding = set()
     backend._thread = app_backend.GENERAL
     backend._target = MANAGER
@@ -89,6 +88,46 @@ def make_backend():
 def run(backend, text, target=MANAGER, project=None):
     backend._record({"kind": "user", "text": text, "target": target, "thread": project or "general"})
     backend._run(text, target, None, project or "general")
+
+
+def saved_tests():
+    folder = Path(tempfile.mkdtemp())
+    b, events = make_backend(folder)
+    run(b, "first topic", target=MANAGER)
+    run(b, "a question for the critic", target="critic")
+
+    again, _ = make_backend(folder)  # the server restarted
+    check("conversations survive a restart", [m["text"] for m in again.messages("general", MANAGER)
+                                              if m["kind"] == "user"] == ["first topic"])
+    check("the agents' context survives a restart", len(again.store.history("general", "critic")) == 1)
+
+    code, _ = again.new_conversation("general", MANAGER)
+    check("new conversation starts empty", code == 200 and again.messages("general", MANAGER) == []
+          and again.store.history("general", MANAGER) == [])
+    listed = again.conversations_call("list", {"thread": "general", "target": MANAGER})[1]["conversations"]
+    check("the earlier conversation is kept in the list, with a title",
+          len(listed) == 1 and listed[0]["title"] == "first topic" and not listed[0]["current"])
+    check("other places keep their own conversation", len(again.messages("general", "critic")) == 2)
+
+    run(again, "second topic", target=MANAGER)
+    code, opened = again.conversations_call("open", {"id": listed[0]["id"]})
+    check("opening an earlier conversation brings it back",
+          code == 200 and [m["text"] for m in opened["messages"] if m["kind"] == "user"] == ["first topic"])
+    listed = again.conversations_call("list", {"thread": "general", "target": MANAGER})[1]["conversations"]
+    check("both conversations are listed, the opened one is current",
+          len(listed) == 2 and [c["current"] for c in listed if c["title"] == "first topic"] == [True])
+
+    third, _ = make_backend(folder)
+    check("the opened conversation stays current after a restart",
+          [m["text"] for m in third.messages("general", MANAGER) if m["kind"] == "user"] == ["first topic"])
+
+    second = [c for c in listed if c["title"] == "second topic"][0]
+    third.conversations_call("delete", {"id": second["id"]})
+    listed = third.conversations_call("list", {"thread": "general", "target": MANAGER})[1]["conversations"]
+    check("delete removes only that conversation", [c["title"] for c in listed] == ["first topic"])
+    check("bad ids are refused", third.conversations_call("open", {"id": "../../config/server"})[0] == 404)
+    third.busy = True
+    check("nothing changes while the team is answering", third.new_conversation("general", MANAGER)[0] == 409)
 
 
 def main():
@@ -109,7 +148,7 @@ def main():
 
     long_text = "x" * 2000
     run(b, long_text, target="critic")
-    note = b.history[("general", MANAGER)][-1]
+    note = b.store.history("general", MANAGER)[-1]
     check("the note is short, not the whole conversation", len(note["user"]) < 400 and len(note["agent"]) < 400)
 
     b.orchestrator.intent = None
@@ -128,11 +167,14 @@ def main():
     check("/build still builds from the team conversation", b.orchestrator.builds[-1][0] == "/build fix the header")
 
     old = {"kind": "answer", "speaker": "assistant", "text": "old", "thread": "general"}
-    b._log.append(old)
-    check("old messages without a target belong to the team conversation", old in b.messages("general", MANAGER))
+    b._record(old)
+    check("old messages without a target belong to the team conversation",
+          any(m.get("text") == "old" for m in b.messages("general", MANAGER)))
 
     drafts = [p for n, p in events if n in ("draft", "step", "turn_finished")]
     check("events carry the conversation they belong to", all("target" in p for p in drafts) or not drafts)
+
+    saved_tests()
 
     passed = sum(results)
     print(f"\n{passed}/{len(results)} passed.")

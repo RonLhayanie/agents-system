@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from engine.providers import PROVIDERS
+from engine.providers import CLAUDE_ALLOWED_TOOLS, PROVIDERS
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config" / "routing.yaml"
@@ -56,11 +56,23 @@ class Router:
             raise KeyError(f"agent '{agent_name}' has no task type in routing.yaml 'agents'")
         return self.agents[agent_name]
 
-    def run(self, task_type, prompt, model=None, on_delta=None):
+    def run(self, task_type, prompt, model=None, on_delta=None, extra_tools=None, only_tools=None):
+        """extra_tools: connector tools the agent may use next to web search. Only Claude can use them, so the
+        chain is narrowed to Claude models (with claude-sonnet as a last resort when the task's chain has none).
+        only_tools: the complete tool list, without web search (used to run one approved action).
+        Every connector tool not allowed here is explicitly denied (see connectors.denied_except)."""
+        from engine import connectors
         chain = [model] if model else self.chain_for(task_type)
-        return self.run_chain(chain, prompt, task_type, on_delta)
+        tools = None
+        allowed = list(only_tools or extra_tools or [])
+        if allowed:
+            chain = [k for k in chain if self.models.get(k, {}).get("provider") == "claude"] or ["claude-sonnet"]
+            tools = ",".join(allowed) if only_tools else ",".join([CLAUDE_ALLOWED_TOOLS] + allowed)
+        return self.run_chain(chain, prompt, task_type, on_delta, tools=tools,
+                              disallowed=connectors.denied_except(allowed))
 
-    def run_chain(self, chain, prompt, task_type="manual", on_delta=None, cwd=None, tools=None, add_dirs=None):
+    def run_chain(self, chain, prompt, task_type="manual", on_delta=None, cwd=None, tools=None, add_dirs=None,
+                  disallowed=None):
         attempts = []
         for index, key in enumerate(chain):
             if key not in self.models:
@@ -68,8 +80,9 @@ class Router:
                 continue
 
             spec = self.models[key]
+            extra = {"disallowed": disallowed} if disallowed and spec["provider"] == "claude" else {}
             result = PROVIDERS[spec["provider"]](spec["id"], prompt, str(cwd or WORK_DIR), on_delta,
-                                                 tools=tools, add_dirs=add_dirs)
+                                                 tools=tools, add_dirs=add_dirs, **extra)
             attempt = Attempt(key, result.ok, round(result.duration, 1), result.error[:500], result.quota_exhausted)
             attempts.append(attempt)
             self._log(task_type, attempt, index > 0)
@@ -77,6 +90,7 @@ class Router:
             if result.ok:
                 return RouteResult(True, result.text, key, index > 0, attempts)
 
+        self.last_failure = attempts
         return RouteResult(False, "", "", len(chain) > 1, attempts)
 
     def _log(self, task_type, attempt, is_fallback):

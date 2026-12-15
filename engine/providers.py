@@ -190,6 +190,29 @@ def _claude_stream(base_args, prompt, cwd, on_delta):
     return EngineResult(ok, state["result"] if ok else "", error, not ok and _looks_like_quota(error), duration)
 
 
+RULES_DIR = Path(__file__).resolve().parent.parent / "runtime" / "claude-rules"
+MAX_RULE_ARG_CHARS = 1500
+
+
+def _split(rules):
+    return [r for r in (rules or "").split(",") if r]
+
+
+def _rules_file(allowed, denied):
+    """Writes long tool rules to a settings file, because cmd.exe limits a command line to ~8K characters
+    (connector tool lists can be much longer). Same content, same file: one file per distinct rule set."""
+    import hashlib
+    data = {"permissions": {"allow": allowed, "deny": denied}}
+    text = json.dumps(data, indent=2)
+    RULES_DIR.mkdir(parents=True, exist_ok=True)
+    path = RULES_DIR / (hashlib.sha1(text.encode("utf-8")).hexdigest()[:16] + ".json")
+    if not path.exists():
+        tmp = path.with_suffix(f".{uuid.uuid4().hex[:6]}.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(path)
+    return path
+
+
 def run_claude(model_id, prompt, cwd, on_delta=None, tools=None, add_dirs=None,
                disallowed=None, permission_mode=None, settings=None, timeout=None):
     """tools: override the allowed tool list (e.g. "Read,Glob,Grep" for the QA agent).
@@ -197,13 +220,16 @@ def run_claude(model_id, prompt, cwd, on_delta=None, tools=None, add_dirs=None,
     disallowed, permission_mode, settings, timeout: used only by the builder (engine/builder.py), which runs
     with edit rights inside one project, a guard hook in `settings`, and a longer timeout. on_delta is ignored
     when timeout is set (the streaming path keeps the default timeout)."""
+    allowed_rules = tools or CLAUDE_ALLOWED_TOOLS
+    denied_rules = disallowed if disallowed is not None else CLAUDE_DISALLOWED_TOOLS
     try:
-        base_args = [
-            _find("claude"), "-p",
-            "--model", model_id,
-            "--allowedTools", tools or CLAUDE_ALLOWED_TOOLS,
-            "--disallowedTools", disallowed if disallowed is not None else CLAUDE_DISALLOWED_TOOLS,
-        ]
+        base_args = [_find("claude"), "-p", "--model", model_id]
+        if settings is None and len(allowed_rules) + len(denied_rules) > MAX_RULE_ARG_CHARS:
+            # Long connector rules go in a settings file; the basic blocks stay on the command line too.
+            settings = _rules_file(_split(allowed_rules), _split(denied_rules))
+            base_args += ["--disallowedTools", CLAUDE_DISALLOWED_TOOLS]
+        else:
+            base_args += ["--allowedTools", allowed_rules, "--disallowedTools", denied_rules]
         if permission_mode:
             base_args += ["--permission-mode", permission_mode]
         if settings:
